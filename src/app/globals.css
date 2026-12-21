@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #efede7;
+  --foreground: #141413;
+  --accent: #ff4d00;
 }
 
 @theme inline {
@@ -12,15 +13,244 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html {
+  @media (prefers-reduced-motion: no-preference) {
+    scroll-behavior: smooth;
   }
 }
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #efede7;
+  color: #141413;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Accessible focus rings (WCAG 2.4.7 / 1.4.11) */
+:where(a:any-link, button, input, select, textarea, summary, [tabindex="-1"]):focus-visible {
+  outline: 3px solid #ff4d00;
+  outline-offset: 3px;
+}
+
+/* Visually hidden utility (reveals on :focus-within for skip links) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Subtle architectural dot grid so Liquid Glass visibly refracts depth */
+.canvas-backdrop {
+  background-color: #efede7;
+  background-image: radial-gradient(rgba(20, 20, 19, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Apple-inspired Liquid Glass Surface (cards, panels, nav bars) */
+.bento-tile,
+.liquid-glass {
+  position: relative;
+  background-color: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(26px) saturate(195%) brightness(1.04);
+  -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 12px 32px -6px rgba(20, 20, 19, 0.08),
+    0 2px 8px rgba(20, 20, 19, 0.04),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 1px 0 1px rgba(255, 255, 255, 0.65),
+    inset 0 -1.5px 2px rgba(20, 20, 19, 0.06);
+}
+
+/* Apple-inspired Liquid Glass Capsule / Pill */
+.liquid-glass-pill {
+  position: relative;
+  background-color: rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(20px) saturate(210%) brightness(1.07);
+  -webkit-backdrop-filter: blur(20px) saturate(210%) brightness(1.07);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 6px 18px -4px rgba(20, 20, 19, 0.1),
+    0 1.5px 4px rgba(20, 20, 19, 0.05),
+    inset 0 2px 1.5px rgba(255, 255, 255, 0.98),
+    inset 1px 0 1px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 3px rgba(20, 20, 19, 0.08);
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.22s ease;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.2s ease,
+      box-shadow 0.22s ease;
+  }
+}
+
+.liquid-glass-pill:hover {
+  background-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 10px 24px -4px rgba(20, 20, 19, 0.13),
+    0 2px 6px rgba(20, 20, 19, 0.06),
+    inset 0 2px 2px rgba(255, 255, 255, 1),
+    inset 0 -2px 3px rgba(20, 20, 19, 0.07);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(-1.5px) scale(1.02);
+  }
+}
+
+.liquid-glass-pill:active {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(0.96);
+  }
+}
+
+/* Floating Liquid Glass Dock / Tab Bar */
+.liquid-glass-dock {
+  background-color: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(32px) saturate(220%) brightness(1.05);
+  -webkit-backdrop-filter: blur(32px) saturate(220%) brightness(1.05);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 18px 42px -8px rgba(20, 20, 19, 0.16),
+    0 4px 12px rgba(20, 20, 19, 0.06),
+    inset 0 2px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 3px rgba(20, 20, 19, 0.07);
+}
+
+/* Smoked Obsidian Liquid Glass Tile */
+.bento-dark {
+  background-color: rgba(20, 20, 19, 0.88);
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  color: #f4f3ee;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 16px 38px -8px rgba(20, 20, 19, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.22),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* Vermilion Liquid Glass Accent Tile */
+.bento-accent {
+  background-color: rgba(255, 77, 0, 0.92);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 14px 32px -6px rgba(255, 77, 0, 0.32),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -1.5px 2px rgba(140, 35, 0, 0.25);
+}
+
+.bento-pill {
+  background-color: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 4px 12px rgba(20, 20, 19, 0.06),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1.5px rgba(20, 20, 19, 0.06);
+}
+
+/* Native <dialog> top-layer entry/exit transitions (@starting-style + overlay + allow-discrete) */
+dialog.liquid-dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(14px) scale(0.96);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-duration: 0.1s;
+  }
+}
+
+dialog.liquid-dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(14px) scale(0.96);
+    }
+  }
+}
+
+dialog.liquid-dialog::backdrop {
+  background-color: rgba(20, 20, 19, 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.liquid-dialog[open]::backdrop {
+  background-color: rgba(20, 20, 19, 0.45);
+  backdrop-filter: blur(6px);
+
+  @starting-style {
+    background-color: rgba(20, 20, 19, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+/* Safe area helpers for installed phone PWAs */
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+
+/* Scanner viewfinder laser animation (opt-in under prefers-reduced-motion) */
+@keyframes scanline {
+  0%,
+  100% {
+    transform: translateY(0%);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(165px);
+    opacity: 1;
+  }
+}
+
+.animate-scanline {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: scanline 2.2s ease-in-out infinite;
+  }
+}
+
+/* Clean html5-qrcode overrides */
+#veriscan-reader video {
+  border-radius: 1.25rem;
+  object-fit: cover !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+#veriscan-reader img {
+  display: none !important;
 }

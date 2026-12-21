@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Scan {
+  id          String   @id
+  deviceId    String   @map("device_id")
+  barcode     String?
+  productName String?  @map("product_name")
+  brand       String?
+  category    String
+  riskLevel   String   @map("risk_level")
+  score       Int
+  reportJson  Json     @map("report_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([deviceId, createdAt(sort: Desc)], map: "idx_scans_device_created")
+  @@map("scans")
+}
+
+model FlaggedBarcode {
+  id         Int      @id @default(autoincrement())
+  deviceId   String   @map("device_id")
+  code       String
+  reason     String
+  reportedAt DateTime @default(now()) @map("reported_at")
+
+  @@unique([deviceId, code], map: "uq_flagged_device_code")
+  @@index([code], map: "idx_flagged_code")
+  @@map("flagged_barcodes")
+}
+
+model VerifiedProduct {
+  barcode     String   @id
+  name        String
+  brand       String?
+  quantity    String?
+  categories  String?
+  ingredients String?
+  imageUrl    String?  @map("image_url")
+  registryUrl String?  @map("registry_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("verified_products")
+}
