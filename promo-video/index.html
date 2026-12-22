@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, initial-scale=1.0" />
+  <title>VeriScan — 3D Organic-Futuristic Launch Film</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background-color: #ece8de;
+      color: #141413;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+    }
+
+    /* Full-bleed WebGL 3D Canvas */
+    #webgl {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Overlay HUD layer above 3D */
+    .hud {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .liquid-glass {
+      background-color: rgba(255, 255, 255, 0.56);
+      backdrop-filter: blur(28px) saturate(200%) brightness(1.05);
+      -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.05);
+      border: 2px solid rgba(255, 255, 255, 0.84);
+      box-shadow:
+        0 24px 54px -12px rgba(20, 20, 19, 0.14),
+        inset 0 2.5px 2px rgba(255, 255, 255, 0.96),
+        inset 0 -2.5px 4px rgba(20, 20, 19, 0.08);
+    }
+
+    .liquid-pill {
+      background-color: rgba(255, 255, 255, 0.54);
+      backdrop-filter: blur(24px) saturate(210%) brightness(1.07);
+      -webkit-backdrop-filter: blur(24px) saturate(210%) brightness(1.07);
+      border: 2px solid rgba(255, 255, 255, 0.88);
+      box-shadow:
+        0 12px 28px -6px rgba(20, 20, 19, 0.14),
+        inset 0 2.5px 2px rgba(255, 255, 255, 1),
+        inset 0 -2.5px 4px rgba(20, 20, 19, 0.09);
+    }
+
+    .progress-rail {
+      position: absolute;
+      top: 32px;
+      left: 64px;
+      right: 64px;
+      height: 7px;
+      background: rgba(20, 20, 19, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+      z-index: 40;
+    }
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: #ff4d00;
+      border-radius: 999px;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 62px;
+      left: 64px;
+      right: 64px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 24px;
+      border-radius: 999px;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #141413;
+    }
+
+    .scene-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 190px 64px 230px;
+      visibility: hidden;
+      opacity: 0;
+    }
+
+    .word-mask {
+      overflow: hidden;
+      line-height: 1.02;
+    }
+    .hero-word {
+      display: inline-block;
+      font-size: 122px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      color: #141413;
+    }
+    .vermilion { color: #ff4d00; }
+    .sage { color: #2d5a3d; }
+
+    .subtitle-wrap {
+      position: absolute;
+      left: 56px;
+      right: 56px;
+      bottom: 76px;
+      z-index: 45;
+      display: flex;
+      justify-content: center;
+    }
+    .subtitle-pill {
+      background: rgba(20, 20, 19, 0.86);
+      color: #f4f3ee;
+      padding: 20px 36px;
+      border-radius: 30px;
+      font-size: 31px;
+      font-weight: 700;
+      line-height: 1.35;
+      text-align: center;
+      max-width: 940px;
+      opacity: 0;
+      box-shadow: 0 18px 42px rgba(20, 20, 19, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="webgl" width="1080" height="1920"></canvas>
+
+    <div class="hud">
+      <div class="progress-rail">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+
+      <div class="top-bar">
+        <div class="brand-tag liquid-pill">
+          <svg width="42" height="42" viewBox="0 0 40 40" fill="none">
+            <rect width="40" height="40" rx="11" fill="#141413"/>
+            <path d="M10.5 15V12C10.5 11.17 11.17 10.5 12 10.5H15" stroke="#F4F3EE" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M29.5 15V12C29.5 11.17 28.83 10.5 28 10.5H25" stroke="#F4F3EE" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M10.5 25V28C10.5 28.83 11.17 29.5 12 29.5H15" stroke="#F4F3EE" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M29.5 25V28C29.5 28.83 28.83 29.5 28 29.5H25" stroke="#F4F3EE" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M14.5 19.8L18.4 24L26 15.8" stroke="#FF4D00" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          VeriScan
+        </div>
+        <div class="brand-tag liquid-pill" style="font-size:21px; color:#2d5a3d; font-weight:800;">
+          Nature + Precision
+        </div>
+      </div>
+
+      <!-- SCENE 1 OVERLAY (0.0s - 3.4s) -->
+      <div class="scene-overlay ov-1" style="justify-content:space-between;">
+        <div style="text-align:center; margin-top:40px;">
+          <div class="word-mask"><span class="hero-word s1-w1">STOP</span></div>
+          <div class="word-mask"><span class="hero-word s1-w2">BUYING</span></div>
+          <div class="word-mask"><span class="hero-word s1-w3 vermilion">FAKES.</span></div>
+        </div>
+        <div class="liquid-pill s1-chip" style="padding:18px 36px; border-radius:999px; font-size:28px; font-weight:800; color:#2d5a3d;">
+          Pure Clarity Before You Buy
+        </div>
+      </div>
+
+      <!-- SCENE 2 OVERLAY (3.4s - 9.2s): TWIN 3D BOTTLES -->
+      <div class="scene-overlay ov-2" style="justify-content:space-between;">
+        <div style="text-align:center;">
+          <p class="s2-kicker" style="font-size:26px; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:#2d5a3d;">
+            Same Box • Same Barcode
+          </p>
+          <h2 class="s2-title" style="font-size:74px; font-weight:900; letter-spacing:-0.03em; margin-top:12px; line-height:1.06;">
+            Which bottle is real?
+          </h2>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; width:100%; padding:0 24px;">
+          <div class="liquid-pill s2-tag-l" style="padding:18px 34px; border-radius:999px; font-size:28px; font-weight:900; color:#15803d;">
+            ✓ ORIGINAL
+          </div>
+          <div class="s2-tag-r" style="padding:18px 34px; border-radius:999px; background:#dc2626; color:#ffffff; font-size:28px; font-weight:900; box-shadow:0 16px 36px rgba(220,38,38,0.34);">
+            ✕ COPIED FAKE
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 3 OVERLAY (9.2s - 15.8s): 3D LASER SCAN -->
+      <div class="scene-overlay ov-3" style="justify-content:space-between;">
+        <div style="text-align:center;">
+          <p class="s3-kicker" style="font-size:26px; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:#ff4d00;">
+            Step 01 • Live Scan
+          </p>
+          <h2 class="s3-title" style="font-size:76px; font-weight:900; letter-spacing:-0.03em; margin-top:10px; line-height:1.05;">
+            Meet VeriScan.
+          </h2>
+        </div>
+
+        <div class="liquid-glass s3-hud" style="width:100%; border-radius:42px; padding:34px 38px; display:flex; align-items:center; justify-content:space-between;">
+          <div>
+            <div style="font-family:monospace; font-size:22px; font-weight:700; color:#5f5d56;">EAN-13 • 3337875597395</div>
+            <div style="font-size:32px; font-weight:900; color:#141413; margin-top:6px;">CeraVe Moisturising Lotion</div>
+            <div style="font-size:23px; font-weight:700; color:#2d5a3d; margin-top:4px;">473 ml • Verified Retail Barcode</div>
+          </div>
+          <div style="padding:18px 28px; border-radius:999px; background:#15803d; color:#ffffff; font-family:monospace; font-size:30px; font-weight:900;">
+            88/100
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 4 OVERLAY (15.8s - 23.2s): 3D MOLECULAR INGREDIENTS -->
+      <div class="scene-overlay ov-4" style="justify-content:space-between;">
+        <div style="text-align:center;">
+          <p class="s4-kicker" style="font-size:26px; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:#2d5a3d;">
+            Step 02 • Formula &amp; Batch
+          </p>
+          <h2 class="s4-title" style="font-size:70px; font-weight:900; letter-spacing:-0.03em; margin-top:10px; line-height:1.06;">
+            Ingredients &amp; Batch<br/>Verified Live.
+          </h2>
+        </div>
+
+        <div style="width:100%; display:flex; flex-direction:column; gap:24px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:16px;">
+            <span class="liquid-pill s4-pill" style="padding:16px 30px; border-radius:999px; font-size:28px; font-weight:800; color:#141413;">● Ceramide NP</span>
+            <span class="liquid-pill s4-pill" style="padding:16px 30px; border-radius:999px; font-size:28px; font-weight:800; color:#141413;">● Glycerin</span>
+            <span class="liquid-pill s4-pill" style="padding:16px 30px; border-radius:999px; font-size:28px; font-weight:800; color:#141413;">● Hyaluronic Acid</span>
+            <span class="liquid-pill s4-pill" style="padding:16px 30px; border-radius:999px; font-size:28px; font-weight:800; color:#141413;">● Niacinamide</span>
+          </div>
+          <div class="liquid-glass s4-meta" style="border-radius:36px; padding:26px 36px; display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div style="font-size:20px; font-weight:800; color:#5f5d56; text-transform:uppercase;">Batch Decoded</div>
+              <div style="font-size:30px; font-weight:900; color:#141413; margin-top:4px;">40Y901 • Sept 2024</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:20px; font-weight:800; color:#5f5d56; text-transform:uppercase;">Registries</div>
+              <div style="font-size:26px; font-weight:900; color:#ff4d00; margin-top:4px;">GS1 • NAFDAC • CheckFresh</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 5 OVERLAY (23.2s - 29.0s): 3D MISMATCH SHIELD -->
+      <div class="scene-overlay ov-5" style="justify-content:space-between;">
+        <div style="text-align:center;">
+          <span class="s5-badge" style="display:inline-block; padding:14px 32px; border-radius:999px; background:#dc2626; color:#ffffff; font-size:26px; font-weight:900; letter-spacing:0.06em;">
+            HIGH RISK • 18 / 100
+          </span>
+          <h2 class="s5-title" style="font-size:70px; font-weight:900; color:#991b1b; margin-top:18px; line-height:1.06; letter-spacing:-0.03em;">
+            Barcode Doesn't<br/>Match Product.
+          </h2>
+        </div>
+
+        <div class="liquid-glass s5-hud" style="width:100%; border-radius:40px; padding:32px; border-color:#fca5a5; display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+          <div style="background:#ffffff; border-radius:26px; padding:26px;">
+            <div style="font-size:20px; font-weight:800; color:#5f5d56; text-transform:uppercase;">Barcode Says</div>
+            <div style="font-size:30px; font-weight:900; color:#141413; margin-top:8px;">Generic Soap</div>
+          </div>
+          <div style="background:#ffffff; border-radius:26px; padding:26px;">
+            <div style="font-size:20px; font-weight:800; color:#dc2626; text-transform:uppercase;">Photo Claims</div>
+            <div style="font-size:30px; font-weight:900; color:#141413; margin-top:8px;">CeraVe Lotion</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 6 OVERLAY (29.0s - 36.0s): 3D PHONE FINALE -->
+      <div class="scene-overlay ov-6" style="justify-content:space-between;">
+        <div style="text-align:center;">
+          <h2 class="s6-title" style="font-size:88px; font-weight:900; letter-spacing:-0.04em; line-height:1.03;">
+            Verify Before<br/><span class="vermilion">You Buy.</span>
+          </h2>
+        </div>
+
+        <div style="display:flex; flex-direction:column; align-items:center; gap:24px; width:100%;">
+          <div class="s6-cta" style="padding:26px 58px; border-radius:999px; background:#ff4d00; color:#ffffff; font-size:36px; font-weight:900; box-shadow:0 24px 52px rgba(255,77,0,0.34);">
+            Install Free • Link in Status
+          </div>
+          <p class="s6-credit" style="font-size:24px; font-weight:700; color:#5f5d56;">
+            No App Store Needed • © 2026 A.Emmanuel
+          </p>
+        </div>
+      </div>
+
+      <div class="subtitle-wrap">
+        <div class="subtitle-pill" id="subtitlePill"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./node_modules/gsap/dist/gsap.min.js"></script>
+  <script type="module">
+    import * as THREE from "./node_modules/three/build/three.module.js";
+
+    const WIDTH = 1080;
+    const HEIGHT = 1920;
+    const DURATION = 36;
+
+    const CAPTIONS = [
+      { start: 3.4, end: 9.0, text: "Fake skincare and everyday products are getting harder to spot." },
+      { start: 9.2, end: 15.5, text: "Meet VeriScan. Scan any barcode in seconds to verify it." },
+      { start: 15.8, end: 23.0, text: "Snap a photo to check ingredients, batch dates, GS1, and NAFDAC." },
+      { start: 23.2, end: 28.8, text: "If a product claims to be what it's not, VeriScan catches it fast." },
+      { start: 29.0, end: 33.4, text: "Install VeriScan straight to your phone. Verify before you buy!" },
+    ];
+
+    const subtitleEl = document.getElementById("subtitlePill");
+    const progressEl = document.getElementById("progressFill");
+
+    // ================================================================
+    // 1. THREE.JS ORGANIC-FUTURISTIC 3D SCENE (Anthropic Warmth + Tech)
+    // ================================================================
+    const canvas = document.getElementById("webgl");
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: true,
+    });
+    renderer.setSize(WIDTH, HEIGHT, false);
+    renderer.setPixelRatio(1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#ece8de"); // Warm travertine sunlight
+    scene.fog = new THREE.FogExp2("#ece8de", 0.032);
+
+    const camera = new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 0.1, 100);
+    camera.position.set(0, 0.6, 11.5);
+
+    // Warm sunlit + botanical lighting rig
+    const hemiLight = new THREE.HemisphereLight("#fffaf0", "#c8d5c3", 1.15);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight("#fff2dc", 2.1);
+    sunLight.position.set(6, 10, 8);
+    scene.add(sunLight);
+
+    const sageRim = new THREE.DirectionalLight("#5a8f6b", 1.1);
+    sageRim.position.set(-7, 4, -5);
+    scene.add(sageRim);
+
+    const vermilionAccentLight = new THREE.PointLight("#ff5a1f", 2.4, 18);
+    vermilionAccentLight.position.set(0, -1, 4);
+    scene.add(vermilionAccentLight);
+
+    // Shared sculptural materials
+    const travertineMat = new THREE.MeshStandardMaterial({
+      color: "#dfd9cc",
+      roughness: 0.72,
+      metalness: 0.04,
+    });
+    const sageStoneMat = new THREE.MeshStandardMaterial({
+      color: "#4a7358",
+      roughness: 0.45,
+      metalness: 0.08,
+    });
+    const crystalGlassMat = new THREE.MeshPhysicalMaterial({
+      color: "#ffffff",
+      roughness: 0.12,
+      metalness: 0.05,
+      transmission: 0.75,
+      thickness: 1.2,
+      ior: 1.45,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const obsidianMat = new THREE.MeshStandardMaterial({
+      color: "#171716",
+      roughness: 0.28,
+      metalness: 0.35,
+    });
+    const vermilionMat = new THREE.MeshStandardMaterial({
+      color: "#ff4d00",
+      emissive: "#ff3300",
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.15,
+    });
+
+    // Helper: procedural label texture for 3D bottles
+    function makeBottleLabelTexture(isFake) {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#faf9f5";
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = isFake ? "#dc2626" : "#2d5a3d";
+      ctx.fillRect(0, 0, 512, 68);
+      ctx.fillStyle = "#141413";
+      ctx.font = "900 72px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("CeraVe", 256, 200);
+      ctx.fillStyle = "#5f5d56";
+      ctx.font = "600 28px sans-serif";
+      ctx.fillText("Moisturising Lotion", 256, 252);
+      ctx.fillText("473 ml • Daily Care", 256, 296);
+
+      // Mini barcode on label
+      ctx.fillStyle = "#141413";
+      for (let i = 0; i < 28; i++) {
+        const w = (i % 3 === 0 ? 6 : 3);
+        ctx.fillRect(136 + i * 9, 360, w, 84);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Helper: Build a real sculpted 3D skincare pump bottle
+    function createBottle3D(isFake = false) {
+      const g = new THREE.Group();
+
+      // Main bottle body (cylindrical with rounded shoulders)
+      const bodyGeo = new THREE.CylinderGeometry(0.95, 0.9, 3.1, 48);
+      const bodyMat = new THREE.MeshPhysicalMaterial({
+        map: makeBottleLabelTexture(isFake),
+        roughness: 0.28,
+        metalness: 0.02,
+        clearcoat: 0.5,
+      });
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      g.add(body);
+
+      // Rounded shoulder dome
+      const shoulder = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: "#f6f5f0", roughness: 0.3 })
+      );
+      shoulder.position.y = 1.55;
+      shoulder.scale.y = 0.45;
+      g.add(shoulder);
+
+      // Pump collar
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.4, 0.45, 32),
+        obsidianMat
+      );
+      collar.position.y = 2.05;
+      g.add(collar);
+
+      // Pump stem & nozzle
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.45, 24),
+        new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.25 })
+      );
+      stem.position.y = 2.45;
+      g.add(stem);
+
+      const nozzle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.22, 0.28),
+        new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.25 })
+      );
+      nozzle.position.set(0.3, 2.65, 0);
+      g.add(nozzle);
+
+      // Subtle glowing base halo ring
+      const baseRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.18, 0.035, 16, 64),
+        isFake ? vermilionMat : sageStoneMat
+      );
+      baseRing.rotation.x = Math.PI / 2;
+      baseRing.position.y = -1.65;
+      g.add(baseRing);
+
+      return g;
+    }
+
+    // ----------------------------------------------------------------
+    // AMBIENT FLOATING NATURE + GEOMETRY ENVIRONMENT (always alive!)
+    // ----------------------------------------------------------------
+    const ambientGroup = new THREE.Group();
+    scene.add(ambientGroup);
+
+    // Floating travertine & sage botanical pebbles orbiting subtly in background
+    const pebbles = [];
+    for (let i = 0; i < 14; i++) {
+      const r = 0.25 + (i % 4) * 0.16;
+      const geo = new THREE.IcosahedronGeometry(r, 3);
+      const mat = i % 3 === 0 ? sageStoneMat : i % 3 === 1 ? travertineMat : crystalGlassMat;
+      const mesh = new THREE.Mesh(geo, mat);
+      const angle = (i / 14) * Math.PI * 2;
+      const rad = 4.2 + (i % 3) * 1.4;
+      mesh.position.set(Math.cos(angle) * rad, (i - 7) * 0.75, -3.5 - (i % 3) * 1.6);
+      mesh.scale.set(1.2, 0.85, 1.0);
+      ambientGroup.add(mesh);
+      pebbles.push({ mesh, baseY: mesh.position.y, phase: i * 0.7 });
+    }
+
+    // Drifting golden sunlit dust motes
+    const moteCount = 150;
+    const motePositions = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePositions[i * 3] = (Math.sin(i * 12.7) * 0.5) * 14;
+      motePositions[i * 3 + 1] = (Math.cos(i * 7.3) * 0.5) * 18;
+      motePositions[i * 3 + 2] = (Math.sin(i * 3.1) * 0.5) * 10 - 2;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(motePositions, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: "#c58f55",
+      size: 0.08,
+      transparent: true,
+      opacity: 0.55,
+    });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
+    // ----------------------------------------------------------------
+    // SCENE 1 3D: Sculptural Awakening Rings & Crystal Core
+    // ----------------------------------------------------------------
+    const s1Group = new THREE.Group();
+    const s1RingA = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.08, 24, 96), sageStoneMat);
+    const s1RingB = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.05, 24, 96), vermilionMat);
+    const s1Core = new THREE.Mesh(new THREE.OctahedronGeometry(1.05, 0), crystalGlassMat);
+    s1Group.add(s1RingA, s1RingB, s1Core);
+    s1Group.position.set(0, -0.4, 0);
+    scene.add(s1Group);
+
+    // ----------------------------------------------------------------
+    // SCENE 2 3D: Twin 3D Skincare Bottles (Real vs Fake)
+    // ----------------------------------------------------------------
+    const s2Group = new THREE.Group();
+    const realBottle = createBottle3D(false);
+    realBottle.position.set(-1.55, -0.35, 0);
+    const fakeBottle = createBottle3D(true);
+    fakeBottle.position.set(1.55, -0.35, 0);
+    const fakeWarnRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.35, 0.07, 16, 64),
+      vermilionMat
+    );
+    fakeWarnRing.position.set(1.55, -0.2, 0.2);
+    fakeWarnRing.scale.set(0.01, 0.01, 0.01);
+    s2Group.add(realBottle, fakeBottle, fakeWarnRing);
+    s2Group.visible = false;
+    scene.add(s2Group);
+
+    // ----------------------------------------------------------------
+    // SCENE 3 & 4 3D: Hero Authentic Bottle + Laser Scan Ring + Orbiting Molecular Spheres
+    // ----------------------------------------------------------------
+    const s3Group = new THREE.Group();
+    const heroBottle = createBottle3D(false);
+    heroBottle.scale.set(1.12, 1.12, 1.12);
+    heroBottle.position.y = -0.25;
+    s3Group.add(heroBottle);
+
+    // Holographic Vermilion Laser Scanner Ring + Translucent Disc
+    const scanRingGroup = new THREE.Group();
+    const scanTorus = new THREE.Mesh(
+      new THREE.TorusGeometry(1.55, 0.055, 20, 96),
+      vermilionMat
+    );
+    scanTorus.rotation.x = Math.PI / 2;
+    const scanDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.52, 64),
+      new THREE.MeshBasicMaterial({
+        color: "#ff4d00",
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+      })
+    );
+    scanDisc.rotation.x = Math.PI / 2;
+    scanRingGroup.add(scanTorus, scanDisc);
+    scanRingGroup.position.y = 2.0;
+    s3Group.add(scanRingGroup);
+
+    // 6 Orbiting Botanical Crystal Spheres (for Scene 4 Ingredients)
+    const moleculeGroup = new THREE.Group();
+    const orbitTrack = new THREE.Mesh(
+      new THREE.TorusGeometry(2.55, 0.02, 12, 96),
+      new THREE.MeshBasicMaterial({ color: "#2d5a3d", transparent: true, opacity: 0.35 })
+    );
+    orbitTrack.rotation.x = Math.PI / 2.3;
+    moleculeGroup.add(orbitTrack);
+
+    const orbColors = ["#2d5a3d", "#ff4d00", "#8fb996", "#e07a5f", "#3d6b4f", "#f4a261"];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 32, 32),
+        new THREE.MeshPhysicalMaterial({
+          color: orbColors[i],
+          roughness: 0.15,
+          metalness: 0.08,
+          clearcoat: 1.0,
+        })
+      );
+      orb.position.set(Math.cos(a) * 2.55, Math.sin(a * 2) * 0.7, Math.sin(a) * 2.55);
+      moleculeGroup.add(orb);
+    }
+    moleculeGroup.scale.set(0.001, 0.001, 0.001);
+    s3Group.add(moleculeGroup);
+    s3Group.visible = false;
+    scene.add(s3Group);
+
+    // ----------------------------------------------------------------
+    // SCENE 5 3D: Crimson Warning Prism Shield
+    // ----------------------------------------------------------------
+    const s5Group = new THREE.Group();
+    const warnPrism = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.55, 0),
+      new THREE.MeshPhysicalMaterial({
+        color: "#dc2626",
+        emissive: "#991b1b",
+        emissiveIntensity: 0.3,
+        roughness: 0.18,
+        metalness: 0.25,
+        clearcoat: 0.9,
+      })
+    );
+    const warnOuterWire = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(2.2, 1),
+      new THREE.MeshBasicMaterial({
+        color: "#ff4d00",
+        wireframe: true,
+        transparent: true,
+        opacity: 0.38,
+      })
+    );
+    s5Group.add(warnPrism, warnOuterWire);
+    s5Group.position.set(0, -0.1, 0);
+    s5Group.visible = false;
+    scene.add(s5Group);
+
+    // ----------------------------------------------------------------
+    // SCENE 6 3D: Sculpted Floating Smartphone + VeriScan Screen
+    // ----------------------------------------------------------------
+    function makePhoneScreenTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 1024;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#f4f3ee";
+      ctx.fillRect(0, 0, 512, 1024);
+
+      // VeriScan Logo Box in center
+      ctx.fillStyle = "#141413";
+      ctx.beginPath();
+      ctx.roundRect(146, 260, 220, 220, 54);
+      ctx.fill();
+
+      // Vermilion check inside
+      ctx.strokeStyle = "#ff4d00";
+      ctx.lineWidth = 22;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(205, 372);
+      ctx.lineTo(244, 412);
+      ctx.lineTo(314, 332);
+      ctx.stroke();
+
+      ctx.fillStyle = "#141413";
+      ctx.font = "900 58px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("VeriScan", 256, 560);
+
+      ctx.fillStyle = "#2d5a3d";
+      ctx.font = "700 28px sans-serif";
+      ctx.fillText("Authenticity Scanner", 256, 610);
+
+      // CTA Pill inside phone
+      ctx.fillStyle = "#ff4d00";
+      ctx.beginPath();
+      ctx.roundRect(96, 700, 320, 82, 41);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 30px sans-serif";
+      ctx.fillText("Open Scanner", 256, 752);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    const s6Group = new THREE.Group();
+    const phoneBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.35, 4.75, 0.24),
+      obsidianMat
+    );
+    const phoneScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.14, 4.48),
+      new THREE.MeshBasicMaterial({ map: makePhoneScreenTexture() })
+    );
+    phoneScreen.position.z = 0.125;
+    const phoneHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(2.8, 0.045, 16, 96),
+      sageStoneMat
+    );
+    phoneHalo.rotation.x = Math.PI / 3;
+    s6Group.add(phoneBody, phoneScreen, phoneHalo);
+    s6Group.position.set(0, -0.35, 0);
+    s6Group.visible = false;
+    scene.add(s6Group);
+
+    // ================================================================
+    // 2. GSAP MASTER 36-SECOND 3D CAMERA + OVERLAY CHOREOGRAPHY
+    // ================================================================
+    const tl = gsap.timeline({
+      paused: true,
+      onUpdate: () => {
+        const t = tl.time();
+        progressEl.style.width = `${Math.min(100, (t / DURATION) * 100)}%`;
+        const cap = CAPTIONS.find((c) => t >= c.start && t <= c.end);
+        if (cap) {
+          subtitleEl.textContent = cap.text;
+          subtitleEl.style.opacity = "1";
+        } else {
+          subtitleEl.style.opacity = "0";
+        }
+      },
+    });
+
+    gsap.set(".scene-overlay", { autoAlpha: 0 });
+
+    // SCENE 1 (0.0s - 3.4s): Organic 3D Awakening
+    tl.set(s1Group, { visible: true }, 0)
+      .set(".ov-1", { autoAlpha: 1 }, 0)
+      .fromTo(camera.position, { z: 14.5, y: 1.8 }, { z: 9.6, y: 0.2, duration: 3.2, ease: "power3.out" }, 0)
+      .fromTo(s1Group.scale, { x: 0.2, y: 0.2, z: 0.2 }, { x: 1.15, y: 1.15, z: 1.15, duration: 2.2, ease: "back.out(1.4)" }, 0)
+      .fromTo(".s1-w1", { yPercent: 120, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.55, ease: "power4.out" }, 0.2)
+      .fromTo(".s1-w2", { yPercent: 120, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.55, ease: "power4.out" }, 0.75)
+      .fromTo(".s1-w3", { yPercent: 120, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.65, ease: "back.out(1.6)" }, 1.25)
+      .fromTo(".s1-chip", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, 1.6)
+      .to(".ov-1", { autoAlpha: 0, duration: 0.4 }, 3.0)
+      .to(s1Group.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.45, ease: "power2.in" }, 2.95)
+      .set(s1Group, { visible: false }, 3.4);
+
+    // SCENE 2 (3.4s - 9.2s): 3D Twin Bottles Orbital Inspection
+    tl.set(s2Group, { visible: true }, 3.4)
+      .set(".ov-2", { autoAlpha: 1 }, 3.4)
+      .fromTo(camera.position, { x: -2.2, y: 0.6, z: 11.2 }, { x: 0.4, y: 0.1, z: 10.2, duration: 5.4, ease: "sine.inOut" }, 3.4)
+      .fromTo(s2Group.position, { y: -4.5 }, { y: 0, duration: 1.0, ease: "power3.out" }, 3.4)
+      .fromTo(".s2-kicker, .s2-title", { y: 35, opacity: 0 }, { y: 0, opacity: 1, duration: 0.65, stagger: 0.15, ease: "power3.out" }, 3.5)
+      .fromTo(".s2-tag-l, .s2-tag-r", { y: 35, opacity: 0, scale: 0.85 }, { y: 0, opacity: 1, scale: 1, duration: 0.55, stagger: 0.25, ease: "back.out(1.6)" }, 4.6)
+      .to(fakeWarnRing.scale, { x: 1, y: 1, z: 1, duration: 0.55, ease: "back.out(2)" }, 5.6)
+      .to(fakeBottle.rotation, { z: -0.18, duration: 0.35, ease: "power2.out" }, 5.7)
+      .to(".ov-2", { autoAlpha: 0, duration: 0.4 }, 8.8)
+      .to(s2Group.position, { y: 6.5, duration: 0.5, ease: "power2.in" }, 8.7)
+      .set(s2Group, { visible: false }, 9.2);
+
+    // SCENE 3 (9.2s - 15.8s): 3D Futuristic Laser Scan on Authentic Bottle
+    tl.set(s3Group, { visible: true }, 9.2)
+      .set(".ov-3", { autoAlpha: 1 }, 9.2)
+      .to(camera.position, { x: 0, y: 0.2, z: 9.2, duration: 1.1, ease: "power3.out" }, 9.2)
+      .fromTo(s3Group.scale, { x: 0.2, y: 0.2, z: 0.2 }, { x: 1, y: 1, z: 1, duration: 0.9, ease: "back.out(1.4)" }, 9.2)
+      .fromTo(".s3-kicker, .s3-title", { y: 35, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, stagger: 0.12, ease: "power3.out" }, 9.35)
+      .fromTo(scanRingGroup.position, { y: 2.3 }, { y: -1.8, duration: 1.4, repeat: 3, yoyo: true, ease: "sine.inOut" }, 9.8)
+      .fromTo(".s3-hud", { y: 55, opacity: 0, scale: 0.94 }, { y: 0, opacity: 1, scale: 1, duration: 0.7, ease: "back.out(1.4)" }, 11.4)
+      .to(".ov-3", { autoAlpha: 0, duration: 0.4 }, 15.4);
+
+    // SCENE 4 (15.8s - 23.2s): 3D Molecular Ingredients Orbit around Hero Bottle
+    tl.set(".ov-4", { autoAlpha: 1 }, 15.8)
+      .to(camera.position, { x: 0.8, y: 0.9, z: 10.6, duration: 1.4, ease: "power2.inOut" }, 15.8)
+      .to(scanRingGroup.scale, { x: 0.001, y: 0.001, z: 0.001, duration: 0.4 }, 15.8)
+      .to(moleculeGroup.scale, { x: 1, y: 1, z: 1, duration: 0.9, ease: "back.out(1.6)" }, 16.0)
+      .fromTo(".s4-kicker, .s4-title", { y: 32, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, stagger: 0.12, ease: "power3.out" }, 15.9)
+      .fromTo(".s4-pill", { scale: 0.65, y: 26, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.5, stagger: 0.16, ease: "back.out(1.7)" }, 16.6)
+      .fromTo(".s4-meta", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.65, ease: "power3.out" }, 18.6)
+      .to(".ov-4", { autoAlpha: 0, duration: 0.4 }, 22.8)
+      .to(s3Group.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.45, ease: "power2.in" }, 22.75)
+      .set(s3Group, { visible: false }, 23.2);
+
+    // SCENE 5 (23.2s - 29.0s): 3D Crimson Warning Prism
+    tl.set(s5Group, { visible: true }, 23.2)
+      .set(".ov-5", { autoAlpha: 1 }, 23.2)
+      .to(camera.position, { x: 0, y: 0.1, z: 9.4, duration: 0.9, ease: "power3.out" }, 23.2)
+      .fromTo(s5Group.scale, { x: 0.1, y: 0.1, z: 0.1 }, { x: 1, y: 1, z: 1, duration: 0.7, ease: "back.out(1.7)" }, 23.2)
+      .fromTo(".s5-badge, .s5-title", { y: 35, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, stagger: 0.15, ease: "power3.out" }, 23.35)
+      .fromTo(".s5-hud", { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 0.65, ease: "power3.out" }, 24.3)
+      .to(".ov-5", { autoAlpha: 0, duration: 0.4 }, 28.6)
+      .to(s5Group.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.45, ease: "power2.in" }, 28.55)
+      .set(s5Group, { visible: false }, 29.0);
+
+    // SCENE 6 (29.0s - 36.0s): Sculpted 3D Smartphone Hero Finale
+    tl.set(s6Group, { visible: true }, 29.0)
+      .set(".ov-6", { autoAlpha: 1 }, 29.0)
+      .to(camera.position, { x: 0, y: 0.1, z: 10.4, duration: 1.2, ease: "power3.out" }, 29.0)
+      .fromTo(s6Group.position, { y: -5.5 }, { y: -0.2, duration: 1.0, ease: "power3.out" }, 29.0)
+      .fromTo(s6Group.rotation, { y: -Math.PI * 1.1 }, { y: 0.12, duration: 1.5, ease: "power3.out" }, 29.0)
+      .fromTo(".s6-title", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, 29.5)
+      .fromTo(".s6-cta", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.65, ease: "back.out(1.8)" }, 30.4)
+      .to(".s6-cta", { scale: 1.05, duration: 0.65, repeat: 3, yoyo: true, ease: "sine.inOut" }, 31.6)
+      .fromTo(".s6-credit", { opacity: 0 }, { opacity: 1, duration: 0.6 }, 31.0)
+      .to({}, { duration: 1 }, 35.0);
+
+    // Deterministic per-frame 3D physics + render hook
+    window.__RENDER_FRAME__ = (t) => {
+      tl.seek(t, false);
+
+      // Continuous organic 3D motion synced cleanly to time `t`
+      for (const p of pebbles) {
+        p.mesh.position.y = p.baseY + Math.sin(t * 0.9 + p.phase) * 0.35;
+        p.mesh.rotation.x = t * 0.22 + p.phase;
+        p.mesh.rotation.y = t * 0.3 + p.phase;
+      }
+      motes.rotation.y = t * 0.04;
+      motes.position.y = Math.sin(t * 0.3) * 0.4;
+
+      s1RingA.rotation.x = t * 0.8;
+      s1RingA.rotation.y = t * 0.55;
+      s1RingB.rotation.y = -t * 0.9;
+      s1RingB.rotation.z = t * 0.4;
+      s1Core.rotation.y = t * 1.1;
+      s1Core.rotation.x = t * 0.6;
+
+      realBottle.rotation.y = Math.sin(t * 0.9) * 0.45;
+      fakeBottle.rotation.y = -Math.sin(t * 0.9) * 0.45;
+
+      heroBottle.rotation.y = (t - 9.2) * 0.75;
+      moleculeGroup.rotation.y = (t - 15.8) * 0.9;
+      moleculeGroup.rotation.z = Math.sin(t * 0.6) * 0.14;
+
+      warnPrism.rotation.y = t * 1.3;
+      warnPrism.rotation.x = t * 0.7;
+      warnOuterWire.rotation.y = -t * 0.65;
+
+      if (t > 30.5) {
+        s6Group.rotation.y = 0.12 + Math.sin((t - 30.5) * 1.1) * 0.22;
+      }
+      phoneHalo.rotation.z = t * 0.5;
+
+      camera.lookAt(0, -0.1, 0);
+      renderer.render(scene, camera);
+    };
+
+    window.__VERISCAN_DURATION__ = DURATION;
+    window.__RENDER_FRAME__(0);
+  </script>
+</body>
+</html>

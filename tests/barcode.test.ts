@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { validateBarcode, validateBatchCode } from "../src/lib/barcode.ts";
+import { decodeBatchCode, isNafdacNumber } from "../src/lib/batch.ts";
 
 describe("validateBarcode (GS1 Mod-10 & Prefix Verification)", () => {
   it("validates a genuine EAN-13 barcode (Nutella)", () => {
@@ -75,5 +76,32 @@ describe("validateBatchCode", () => {
     assert.equal(validateBatchCode("").validFormat, false);
     assert.equal(validateBatchCode("A1").validFormat, false);
     assert.equal(validateBatchCode("LOT@@@###").validFormat, false);
+  });
+});
+
+describe("decodeBatchCode & NAFDAC NRN", () => {
+  it("decodes L'Oreal / CeraVe 6-character batch codes to exact month and year", () => {
+    const fixedNow = new Date("2026-06-01T00:00:00Z");
+    const res = decodeBatchCode("40Y901", "CeraVe", fixedNow);
+    assert.equal(res?.kind, "loreal");
+    assert.equal(res?.status, "pass");
+    assert.equal(res?.manufacturedDate, "September 2024");
+  });
+
+  it("warns when a L'Oreal / CeraVe batch code is older than 36 months", () => {
+    const fixedNow = new Date("2026-06-01T00:00:00Z");
+    const res = decodeBatchCode("40U101", "CeraVe", fixedNow);
+    assert.equal(res?.kind, "loreal");
+    assert.equal(res?.status, "warn");
+    assert.equal(res?.isExpired, true);
+  });
+
+  it("recognizes Nigerian NAFDAC Registration Numbers", () => {
+    assert.equal(isNafdacNumber("A4-1234"), true);
+    assert.equal(isNafdacNumber("04-5678L"), true);
+    const res = decodeBatchCode("A4-1234");
+    assert.equal(res?.kind, "nafdac");
+    assert.equal(res?.status, "pass");
+    assert.ok(res?.evidenceUrl?.includes("nafdac.gov.ng"));
   });
 });

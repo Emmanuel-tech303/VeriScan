@@ -441,7 +441,7 @@ export function ScannerApp() {
                             htmlFor={batchInputId}
                             className="text-xs font-bold text-[#141413] block mb-1.5"
                           >
-                            Batch Code
+                            Batch Code or NAFDAC No.
                           </label>
                           <input
                             id={batchInputId}
@@ -449,7 +449,7 @@ export function ScannerApp() {
                             autoComplete="off"
                             value={batchCode}
                             onChange={(e) => setBatchCode(e.target.value)}
-                            placeholder="Printed on box or bottle"
+                            placeholder="e.g. 40X901 or A4-1234"
                             className="w-full rounded-2xl border border-[#dfddd4] bg-[#f4f3ee] px-3.5 py-3 text-sm text-[#141413] placeholder:text-[#8c8a82] focus:border-[#141413] focus:bg-white focus:outline-none"
                           />
                         </div>

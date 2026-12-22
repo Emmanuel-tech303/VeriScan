@@ -1,4 +1,4 @@
-const CACHE_NAME = "veriscan-pwa-v2";
+const CACHE_NAME = "veriscan-pwa-v3";
 const SHELL_ASSETS = [
   "/",
   "/scan",

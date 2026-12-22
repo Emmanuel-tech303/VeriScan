@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   validateBarcode,
-  validateBatchCode,
   type AuthenticityReport,
   type BarcodeLookupResponse,
   type BarcodePhotoMismatch,
@@ -10,6 +9,7 @@ import {
   type VerificationCheck,
   type VerificationLink,
 } from "@/lib/barcode";
+import { decodeBatchCode, isNafdacNumber } from "@/lib/batch";
 import { getCommunityFlagCount, saveScan } from "@/lib/db";
 
 interface AnalyzeRequestBody {
@@ -76,6 +76,21 @@ function buildVerificationLinks(
     links.push({
       label: "Decode cosmetic batch code on CheckFresh",
       url: "https://www.checkfresh.com/",
+    });
+  }
+
+  if (
+    category === "skincare" ||
+    category === "food_supplements" ||
+    (batchCode && isNafdacNumber(batchCode))
+  ) {
+    links.push({
+      label: "Verify NAFDAC Reg. No. on NAPAMS",
+      url: "https://registration.nafdac.gov.ng/",
+    });
+    links.push({
+      label: "Search NAFDAC Greenbook (Drugs)",
+      url: "https://greenbook.nafdac.gov.ng/",
     });
   }
 
@@ -223,23 +238,25 @@ function buildHeuristicReport(
   }
 
   if (body.batchCode?.trim()) {
-    const batchResult = validateBatchCode(body.batchCode);
-    if (batchResult.validFormat) {
-      score += 5;
+    const decoded = decodeBatchCode(
+      body.batchCode,
+      body.lookup?.product?.brand
+    );
+    if (decoded) {
+      if (decoded.status === "pass") score += 6;
+      else if (decoded.status === "warn") score -= 10;
+      else if (decoded.status === "fail") score -= 28;
+
       checks.push({
-        label: "Batch Code",
-        status: "pass",
-        detail: `Batch code "${body.batchCode.trim().toUpperCase()}" looks properly formatted.`,
+        label: decoded.label,
+        status: decoded.status,
+        detail: decoded.detail,
+        evidenceUrl: decoded.evidenceUrl,
       });
-    } else {
-      score -= 10;
-      checks.push({
-        label: "Batch Code",
-        status: "warn",
-        detail:
-          "Batch code looks unusual compared to standard product lot numbers.",
-      });
-      redFlags.push("Unusual batch code format.");
+
+      if (decoded.status === "fail" || decoded.isExpired || !decoded.valid) {
+        redFlags.push(decoded.detail);
+      }
     }
   }
 
@@ -336,7 +353,7 @@ async function runGeminiVisionAnalysis(
     "   (a) The barcode catalog matched a specific product/brand, AND the photo clearly shows a DIFFERENT brand or product.",
     "   (b) The barcode was NOT found in our catalog (or has an invalid/unmatched prefix), YET the photo clearly shows a major, well-known global brand (e.g., CeraVe, Nivea, The Ordinary, Neutrogena, L'Oreal, Dior, Chanel, Apple, Samsung, Nike) whose authentic products have registered barcodes. Flag that the product claims to be a major brand while its barcode is unrecognized or mismatched!",
     "   When barcodePhotoMismatch.detected is true: set riskLevel = 'high', score <= 25 (or <= 35 for unrecognized major-brand barcode), and clearly explain the mismatch in plain English.",
-    "2. INGREDIENTS & DETAILS VS. ORIGINAL: Read the ingredients list, brand spelling, and size/volume from the photos and compare them against the Original Reference Ingredients/Details below. Flag typos, missing key ingredients, or mismatched sizes.",
+    "2. INGREDIENTS & DETAILS VS. ORIGINAL: Read the ingredients list, brand spelling, NAFDAC Registration Number (if printed on the packaging), and size/volume from the photos and compare them against the Original Reference Ingredients/Details below. Flag typos, missing key ingredients, or mismatched sizes.",
     "3. NEW OR LOCAL PRODUCTS: Only treat an unlisted valid barcode as a calm 'new or local product' if the photo shows a genuinely small, new, or regional/local brand (NOT a major global brand).",
     "",
     `Product Category: ${body.category ?? "general"}`,

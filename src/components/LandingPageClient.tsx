@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -14,25 +14,21 @@ import {
   SearchCheck,
   Eye,
   BookmarkCheck,
-  Pause,
-  Play,
 } from "lucide-react";
 import { VeriScanLogo } from "@/components/VeriScanLogo";
 
-const TICKER_ITEMS = [
+const VERIFICATION_SOURCES = [
   "GS1 Brand Registry",
   "Open Beauty Facts",
   "Open Food Facts",
   "UPCitemdb Lookup",
   "CheckFresh Batch Decoder",
-  "Packaging Photo Comparison",
+  "NAFDAC NAPAMS & Greenbook",
 ];
 
 export function LandingPageClient() {
   const rootRef = useRef<HTMLDivElement>(null);
   const scoreRef = useRef<HTMLSpanElement>(null);
-  const marqueeTweenRef = useRef<gsap.core.Tween | null>(null);
-  const [marqueePaused, setMarqueePaused] = useState(false);
 
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
@@ -129,13 +125,6 @@ export function LandingPageClient() {
             ease: "sine.inOut",
           });
 
-        marqueeTweenRef.current = gsap.to(".gsap-marquee-track", {
-          xPercent: -50,
-          duration: 22,
-          repeat: -1,
-          ease: "none",
-        });
-
         gsap.utils.toArray<HTMLElement>(".gsap-bento-row").forEach((row) => {
           const tiles = row.querySelectorAll(".gsap-bento-tile");
           gsap.fromTo(
@@ -169,25 +158,12 @@ export function LandingPageClient() {
       }, rootRef);
 
       return () => {
-        marqueeTweenRef.current = null;
         ctx.revert();
       };
     });
 
     return () => mm.revert();
   }, []);
-
-  const toggleMarquee = () => {
-    const tween = marqueeTweenRef.current;
-    if (!tween) return;
-    if (marqueePaused) {
-      tween.play();
-      setMarqueePaused(false);
-    } else {
-      tween.pause();
-      setMarqueePaused(true);
-    }
-  };
 
   return (
     <div ref={rootRef} className="min-h-dvh text-[#141413]">
@@ -344,42 +320,20 @@ export function LandingPageClient() {
           </div>
         </section>
 
-        {/* CONTINUOUS GSAP MARQUEE STRIP WITH WCAG 2.2.2 PAUSE CONTROL */}
-        <div className="bento-tile flex items-center gap-3 overflow-hidden rounded-2xl py-2.5 px-3">
-          <div className="min-w-0 flex-1 overflow-hidden">
-            <div className="gsap-marquee-track flex w-max items-center gap-8 whitespace-nowrap">
-              {[...TICKER_ITEMS, ...TICKER_ITEMS].map((item, idx) => (
-                <span
-                  key={idx}
-                  aria-hidden={idx >= TICKER_ITEMS.length ? "true" : undefined}
-                  className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-wider text-[#5f5d56]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[#ff4d00]"
-                  />
-                  {item}
-                </span>
-              ))}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={toggleMarquee}
-            className="liquid-glass-pill inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold text-[#141413]"
-          >
-            {marqueePaused ? (
-              <>
-                <Play className="h-3 w-3" aria-hidden="true" />
-                Play
-              </>
-            ) : (
-              <>
-                <Pause className="h-3 w-3" aria-hidden="true" />
-                Pause
-              </>
-            )}
-          </button>
+        {/* CLEAN STATIC VERIFICATION SOURCES STRIP */}
+        <div className="bento-tile flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-4 py-3">
+          {VERIFICATION_SOURCES.map((item) => (
+            <span
+              key={item}
+              className="liquid-glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold text-[#141413]"
+            >
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[#ff4d00]"
+              />
+              {item}
+            </span>
+          ))}
         </div>
 
         {/* ROW 2: WHAT IT CHECKS BENTO GRID */}

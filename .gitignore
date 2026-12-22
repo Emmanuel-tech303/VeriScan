@@ -43,3 +43,9 @@ next-env.d.ts
 
 # Local SQLite database
 /data/
+
+# Promo video renderer temp files
+/promo-video/node_modules/
+/promo-video/frames/
+/promo-video/audio/
+/promo-video/output/
