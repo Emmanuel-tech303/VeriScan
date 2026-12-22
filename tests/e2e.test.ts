@@ -162,10 +162,12 @@ describe("VeriScan End-to-End PWA & API Verification", () => {
 
     assert.equal(res.status, 200);
     const report = await res.json();
+    assert.equal(report.engine, "heuristic");
     assert.equal(report.riskLevel, "low");
     assert.ok(report.score >= 72);
     assert.ok(report.checks.length >= 3);
     assert.ok(report.verificationLinks.length >= 2);
+    assert.ok(res.headers.get("x-veriscan-ai-remaining") !== null);
   });
 
   it("POST /api/analyze returns high risk and red flag for fake checksum", async () => {

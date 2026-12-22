@@ -10,7 +10,48 @@ import {
   type VerificationLink,
 } from "@/lib/barcode";
 import { decodeBatchCode, isNafdacNumber } from "@/lib/batch";
-import { getCommunityFlagCount, saveScan } from "@/lib/db";
+import {
+  getCommunityFlagCount,
+  getDailyAiScanCount,
+  saveScan,
+} from "@/lib/db";
+
+const DEFAULT_AI_DAILY_LIMIT = 15;
+const memoryDailyAiCounts = new Map<string, { day: string; count: number }>();
+
+function getDailyAiLimit(): number {
+  const raw = Number(process.env.AI_DAILY_LIMIT_PER_DEVICE);
+  if (Number.isFinite(raw) && raw >= 0) {
+    return Math.floor(raw);
+  }
+  return DEFAULT_AI_DAILY_LIMIT;
+}
+
+function getUtcDayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getMemoryAiCount(key: string): number {
+  const today = getUtcDayKey();
+  const entry = memoryDailyAiCounts.get(key);
+  if (!entry || entry.day !== today) return 0;
+  return entry.count;
+}
+
+function incrementMemoryAiCount(key: string): void {
+  const today = getUtcDayKey();
+  const current = getMemoryAiCount(key);
+  memoryDailyAiCounts.set(key, { day: today, count: current + 1 });
+}
+
+function getClientFallbackKey(request: NextRequest): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const ip =
+    forwarded?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "anonymous";
+  return `ip:${ip}`;
+}
 
 interface AnalyzeRequestBody {
   deviceId?: string;
@@ -148,7 +189,8 @@ function buildReferenceIngredientComparison(
 
 function buildHeuristicReport(
   body: AnalyzeRequestBody,
-  communityFlagCount: number
+  communityFlagCount: number,
+  options?: { aiLimitReached?: boolean; dailyLimit?: number }
 ): AuthenticityReport {
   const category: ProductCategory = body.category ?? "general";
   const checks: VerificationCheck[] = [];
@@ -262,11 +304,20 @@ function buildHeuristicReport(
 
   const photoCount = (body.frontImage ? 1 : 0) + (body.backImage ? 1 : 0);
   if (photoCount > 0) {
-    checks.push({
-      label: "Packaging Photos",
-      status: "info",
-      detail: `${photoCount} photo${photoCount > 1 ? "s" : ""} attached to this check.`,
-    });
+    if (options?.aiLimitReached) {
+      const limit = options.dailyLimit ?? DEFAULT_AI_DAILY_LIMIT;
+      checks.push({
+        label: "Photo Inspection Limit",
+        status: "info",
+        detail: `You have used today's ${limit} photo inspections. Your barcode, catalog, and batch checks still ran in full, and photo checks reset tomorrow.`,
+      });
+    } else {
+      checks.push({
+        label: "Packaging Photos",
+        status: "info",
+        detail: `${photoCount} photo${photoCount > 1 ? "s" : ""} attached to this check.`,
+      });
+    }
   }
 
   score = Math.max(5, Math.min(95, score));
@@ -437,6 +488,7 @@ async function runGeminiVisionAnalysis(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(25000),
       body: JSON.stringify({
         contents: [{ role: "user", parts }],
         generationConfig: {
@@ -568,6 +620,9 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as AnalyzeRequestBody;
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     const barcode = body.barcode?.trim();
+    const deviceId = body.deviceId?.trim() || "";
+    const hasPhotos = Boolean(body.frontImage || body.backImage);
+    const dailyLimit = getDailyAiLimit();
 
     let communityFlagCount = 0;
     if (barcode) {
@@ -578,32 +633,61 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    let usedToday = 0;
+    let aiLimitReached = false;
+    const rateKey = deviceId || getClientFallbackKey(request);
+
+    if (hasPhotos && apiKey) {
+      let dbCount = 0;
+      if (deviceId) {
+        try {
+          dbCount = await getDailyAiScanCount(deviceId);
+        } catch {
+          // fall back to in-memory counter
+        }
+      }
+      usedToday = Math.max(dbCount, getMemoryAiCount(rateKey));
+      aiLimitReached = usedToday >= dailyLimit;
+    }
+
     let report: AuthenticityReport | null = null;
-    if (apiKey && (body.frontImage || body.backImage || barcode)) {
+    if (apiKey && hasPhotos && !aiLimitReached) {
       try {
         report = await runGeminiVisionAnalysis(
           body,
           apiKey,
           communityFlagCount
         );
+        if (report) {
+          incrementMemoryAiCount(rateKey);
+          usedToday += 1;
+        }
       } catch (err) {
         console.warn("Vision fallback to quick check:", err);
       }
     }
 
     if (!report) {
-      report = buildHeuristicReport(body, communityFlagCount);
+      report = buildHeuristicReport(body, communityFlagCount, {
+        aiLimitReached,
+        dailyLimit,
+      });
     }
 
-    if (body.deviceId?.trim()) {
+    if (deviceId) {
       try {
-        await saveScan(body.deviceId.trim(), report);
+        await saveScan(deviceId, report);
       } catch (err) {
         console.warn("Failed to persist scan:", err);
       }
     }
 
-    return NextResponse.json(report);
+    const remaining = Math.max(0, dailyLimit - usedToday);
+    return NextResponse.json(report, {
+      headers: {
+        "X-VeriScan-AI-Remaining": String(remaining),
+      },
+    });
   } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }

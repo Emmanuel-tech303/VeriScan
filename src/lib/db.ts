@@ -256,6 +256,49 @@ export async function getCommunityFlagCount(code: string): Promise<number> {
   return Number(row?.cnt ?? 0);
 }
 
+export async function getDailyAiScanCount(deviceId: string): Promise<number> {
+  const startOfUtcDay = new Date();
+  startOfUtcDay.setUTCHours(0, 0, 0, 0);
+
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.scan.findMany({
+      where: {
+        deviceId,
+        createdAt: { gte: startOfUtcDay },
+      },
+      select: { reportJson: true },
+    });
+    return rows.filter((r) => {
+      const json = r.reportJson as { engine?: string } | null;
+      return json?.engine === "gemini-vision";
+    }).length;
+  }
+
+  const db = getSqlite();
+  const rows = db
+    .prepare(`
+      SELECT report_json FROM scans
+      WHERE device_id = ? AND created_at >= ?
+    `)
+    .all(deviceId, startOfUtcDay.toISOString()) as Array<{
+    report_json: string;
+  }>;
+
+  let count = 0;
+  for (const row of rows) {
+    try {
+      const parsed = JSON.parse(row.report_json) as { engine?: string };
+      if (parsed?.engine === "gemini-vision") {
+        count += 1;
+      }
+    } catch {
+      // ignore malformed rows
+    }
+  }
+  return count;
+}
+
 export async function getVerifiedProductFromDb(
   barcode: string
 ): Promise<ProductLookupData | null> {

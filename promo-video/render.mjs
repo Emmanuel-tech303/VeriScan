@@ -15,16 +15,21 @@ const OUTPUT_MP4 = path.join(OUTPUT_DIR, "veriscan-whatsapp-status.mp4");
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const FPS = 30;
-const TOTAL_SECONDS = 36;
-const VOICE_START_SEC = 3.2; // Pure music intro from 0s to 3.2s, music outro after voice ends!
+const BASE_TIMELINE_DURATION = 36;
+const INTRO_MUSIC_SEC = 3.2; // Quiet piano opening before the narrator speaks
+const OUTRO_MUSIC_SEC = 4.0; // Piano carries the end card after the narrator finishes
 const SAMPLE_RATE = 24000;
 
+// Illustrative, reflective narration (Anthropic-style storytelling, not a step-by-step demo)
 const VOICE_SCRIPT = [
-  "Fake skincare, supplements, and everyday products are getting harder to spot, even when the wrapper looks identical.",
-  "Meet VeriScan. Point your phone camera at any barcode to check if it is real in seconds.",
-  "Snap a quick photo of the front and back packaging to compare every ingredient against the original, decode batch dates, and verify with GS1 and NAFDAC.",
-  "If a product claims to be a major brand while its barcode says something else, VeriScan catches it immediately.",
-  "Install VeriScan straight to your phone with no app store needed. Verify before you buy.",
+  "There was a time when trust was simple.",
+  "You picked something up, and you knew what you were holding.",
+  "Today, a copy can look exactly like the real thing. Same box. Same label. Same promise.",
+  "So how do you know?",
+  "VeriScan looks beneath the surface.",
+  "It reads the barcode, studies the ingredients, and understands the batch, so the truth is never hidden in plain sight.",
+  "And when something isn't what it claims to be, you'll see it. Clearly.",
+  "VeriScan. Clarity, before you buy.",
 ].join(" ");
 
 function loadEnvLocal() {
@@ -71,88 +76,82 @@ function writeWav(filePath, float32Samples, sampleRate = SAMPLE_RATE) {
 }
 
 /**
- * Generates a warm, modern upbeat product-launch instrumental track
- * (Cmaj9 -> Am9 -> Fmaj7 -> G6 at 112 BPM with soft kick, clap, bass, and pluck arp).
+ * Calm, contemplative piano score (Anthropic-style): soft felt-piano notes
+ * over a warm string-like pad. Dmaj7 -> Bm9 -> Gmaj9 -> Aadd9 at 72 BPM.
+ * No drums; just space, warmth, and a gentle rising arpeggio.
  */
+function pianoNote(freq, tSinceStrike) {
+  if (tSinceStrike < 0) return 0;
+  const env = Math.exp(-tSinceStrike * 1.6) * Math.min(1, tSinceStrike * 220);
+  const w = 2 * Math.PI * freq * tSinceStrike;
+  return (
+    Math.sin(w) * 0.6 +
+    Math.sin(w * 2) * 0.22 * Math.exp(-tSinceStrike * 2.5) +
+    Math.sin(w * 3) * 0.08 * Math.exp(-tSinceStrike * 4) +
+    Math.sin(w * 4.01) * 0.04 * Math.exp(-tSinceStrike * 6)
+  ) * env;
+}
+
 function synthesizeBackgroundMusic(totalSeconds, sampleRate = SAMPLE_RATE) {
   const totalSamples = Math.floor(totalSeconds * sampleRate);
   const out = new Float32Array(totalSamples);
 
-  const bpm = 112;
+  const bpm = 72;
   const beatDur = 60 / bpm;
   const barDur = beatDur * 4;
 
-  // Warm modern chord progression (Hz)
   const chords = [
-    [261.63, 329.63, 392.0, 493.88, 587.33], // Cmaj9
-    [220.0, 261.63, 329.63, 392.0, 493.88], // Am9
-    [174.61, 220.0, 261.63, 329.63, 392.0], // Fmaj7
-    [196.0, 246.94, 293.66, 329.63, 392.0], // G6
+    [146.83, 220.0, 277.18, 369.99], // Dmaj7
+    [123.47, 220.0, 293.66, 369.99], // Bm9
+    [98.0, 246.94, 293.66, 369.99], // Gmaj9
+    [110.0, 246.94, 277.18, 329.63], // Aadd9
   ];
-  const bassNotes = [130.81, 110.0, 87.31, 98.0];
+  // Gentle melodic arpeggio pattern (indexes into chord, octave up)
+  const arpPattern = [1, 2, 3, 2, 1, 3, 2, 3];
 
   for (let i = 0; i < totalSamples; i++) {
     const t = i / sampleRate;
     const barIdx = Math.floor(t / barDur) % chords.length;
     const chord = chords[barIdx];
-    const bassFreq = bassNotes[barIdx];
+    const barStart = Math.floor(t / barDur) * barDur;
+    const tInBar = t - barStart;
 
-    const beatPos = (t % beatDur) / beatDur;
-    const eighthPos = (t % (beatDur / 2)) / (beatDur / 2);
-    const stepIdx = Math.floor(t / (beatDur / 2)) % 8;
-
-    // 1. Warm electric pad chord (soft sine + gentle 2nd harmonic)
+    // 1. Warm string pad (slow swell per bar)
     let pad = 0;
-    for (let c = 0; c < chord.length; c++) {
-      const f = chord[c];
-      pad += Math.sin(2 * Math.PI * f * t) * 0.055;
-      pad += Math.sin(2 * Math.PI * f * 2 * t) * 0.01;
+    const swell = Math.sin(Math.min(1, tInBar / barDur) * Math.PI) * 0.7 + 0.3;
+    for (const f of chord) {
+      pad += Math.sin(2 * Math.PI * f * t) * 0.03;
+      pad += Math.sin(2 * Math.PI * (f * 1.004) * t) * 0.018;
     }
+    pad *= swell;
 
-    // 2. Deep warm sub-bass pulsing on each beat
-    const bassEnv = Math.exp(-beatPos * 3.8);
-    const bass = Math.sin(2 * Math.PI * bassFreq * t) * 0.22 * bassEnv;
+    // 2. Soft low piano chord struck at the start of every bar
+    let chordHit = 0;
+    for (const f of chord) chordHit += pianoNote(f, tInBar) * 0.07;
 
-    // 3. Soft punchy kick drum on beats 1 and 3
-    const beatInBar = Math.floor((t % barDur) / beatDur);
-    let kick = 0;
-    if (beatInBar === 0 || beatInBar === 2) {
-      const kickEnv = Math.exp(-beatPos * 14);
-      const kickPitch = 52 + 95 * Math.exp(-beatPos * 28);
-      kick = Math.sin(2 * Math.PI * kickPitch * (t % beatDur)) * 0.34 * kickEnv;
-    }
+    // 3. Felt-piano arpeggio on eighth notes
+    const eighth = beatDur / 2;
+    const stepIdx = Math.floor(tInBar / eighth) % arpPattern.length;
+    const tStep = tInBar - Math.floor(tInBar / eighth) * eighth;
+    const arpFreq = chord[arpPattern[stepIdx]] * 2;
+    const arp = pianoNote(arpFreq, tStep) * 0.085;
 
-    // 4. Crisp hi-hat tick on off-beats
-    const hatEnv = Math.exp(-eighthPos * 32);
-    const noise = Math.sin(i * 12.9898) * 43758.5453;
-    const white = (noise - Math.floor(noise)) * 2 - 1;
-    const hat = stepIdx % 2 === 1 ? white * 0.045 * hatEnv : 0;
+    const fadeIn = Math.min(1, t / 1.2);
+    const fadeOut = Math.min(1, Math.max(0, (totalSeconds - t) / 2.6));
 
-    // 5. Bright marimba/pluck arpeggio
-    const arpFreq = chord[stepIdx % chord.length] * 2;
-    const arpEnv = Math.exp(-eighthPos * 9.5);
-    const arp = Math.sin(2 * Math.PI * arpFreq * t) * 0.075 * arpEnv;
-
-    // Global gentle fade-in (0.4s) & fade-out (1.8s)
-    const fadeIn = Math.min(1, t / 0.4);
-    const fadeOut = Math.min(1, Math.max(0, (totalSeconds - t) / 1.8));
-
-    out[i] = (pad + bass + kick + hat + arp) * fadeIn * fadeOut;
+    out[i] = (pad + chordHit + arp) * fadeIn * fadeOut;
   }
 
   return out;
 }
 
-/**
- * Generates real voiceover PCM (Float32 @ 24kHz) using Gemini 2.5 Flash TTS from .env.local.
- */
 async function generateGeminiVoiceoverPcm() {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is missing in .env.local");
   }
 
-  console.log("Generating voiceover with Gemini 2.5 Flash TTS...");
+  console.log("Generating male narrator voiceover with Gemini 2.5 Flash TTS (Charon)...");
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
@@ -164,7 +163,7 @@ async function generateGeminiVoiceoverPcm() {
           {
             parts: [
               {
-                text: `Speak this 28-second WhatsApp product announcement in an energetic, warm, trustworthy, natural voice at a crisp social-media pace:\n\n${VOICE_SCRIPT}`,
+                text: `Narrate this as a calm, warm, thoughtful male narrator in the style of a reflective brand film. Speak slowly and gently, with natural pauses between sentences and a quiet sense of wonder. Never sound like an advertisement:\n\n${VOICE_SCRIPT}`,
               },
             ],
           },
@@ -173,7 +172,7 @@ async function generateGeminiVoiceoverPcm() {
           responseModalities: ["AUDIO"],
           speechConfig: {
             voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: "Kore" },
+              prebuiltVoiceConfig: { voiceName: "Charon" },
             },
           },
         },
@@ -202,43 +201,30 @@ async function generateGeminiVoiceoverPcm() {
     floatSamples[i] = pcmBytes.readInt16LE(i * 2) / 32768;
   }
 
-  const voiceSeconds = (count / SAMPLE_RATE).toFixed(2);
-  console.log(`Gemini TTS voiceover ready (${voiceSeconds}s).`);
+  console.log(`Gemini TTS voiceover ready (${(count / SAMPLE_RATE).toFixed(2)}s).`);
   return floatSamples;
 }
 
-/**
- * Mixes background music + Gemini voiceover with automatic smart ducking:
- * Music plays loud (0.72) when nobody is talking (intro, pauses, outro)
- * and smoothly ducks down (0.16) whenever voiceover energy is detected!
- */
 function mixWithSmartDucking(music, voice, voiceStartSec, sampleRate = SAMPLE_RATE) {
   const mixed = new Float32Array(music.length);
   const startOffset = Math.floor(voiceStartSec * sampleRate);
 
-  // Build smoothed voice activity envelope
   let env = 0;
-  const attack = 0.004;
-  const release = 0.00035;
+  const attack = 0.0045;
+  const release = 0.00038;
 
   for (let i = 0; i < music.length; i++) {
     const vIdx = i - startOffset;
     const vSample = vIdx >= 0 && vIdx < voice.length ? voice[vIdx] : 0;
     const absV = Math.abs(vSample);
 
-    if (absV > env) {
-      env += (absV - env) * attack;
-    } else {
-      env += (absV - env) * release;
-    }
+    if (absV > env) env += (absV - env) * attack;
+    else env += (absV - env) * release;
 
-    // Smooth duck factor: 0 = silent (full music), 1 = talking (ducked music)
-    const speechFactor = Math.min(1, env * 14);
-    const musicGain = 0.72 * (1 - speechFactor) + 0.16 * speechFactor;
+    const speechFactor = Math.min(1, env * 15);
+    const musicGain = 0.85 * (1 - speechFactor) + 0.28 * speechFactor;
 
-    // Soft limiter
-    const sum = music[i] * musicGain + vSample * 0.96;
-    mixed[i] = Math.tanh(sum);
+    mixed[i] = Math.tanh(music[i] * musicGain + vSample * 0.98);
   }
 
   return mixed;
@@ -278,36 +264,33 @@ async function renderVideo() {
   fs.mkdirSync(AUDIO_DIR, { recursive: true });
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
-  // 1. Reuse existing Gemini voiceover + music mix if already generated (pass --regen-audio to regenerate)
-  const mixWavPath = path.join(AUDIO_DIR, "final-mix.wav");
-  const forceRegen = process.argv.includes("--regen-audio");
-
-  if (!fs.existsSync(mixWavPath) || forceRegen) {
-    const musicSamples = synthesizeBackgroundMusic(TOTAL_SECONDS, SAMPLE_RATE);
-    let voiceSamples = new Float32Array(0);
-    try {
-      voiceSamples = await generateGeminiVoiceoverPcm();
-      writeWav(path.join(AUDIO_DIR, "voiceover.wav"), voiceSamples, SAMPLE_RATE);
-    } catch (err) {
-      console.warn(
-        "Warning: Gemini TTS unavailable, rendering with music only:",
-        err.message
-      );
-    }
-
-    const mixedSamples = mixWithSmartDucking(
-      musicSamples,
-      voiceSamples,
-      VOICE_START_SEC,
-      SAMPLE_RATE
-    );
-    writeWav(mixWavPath, mixedSamples, SAMPLE_RATE);
-    console.log("Mixed audio track saved to promo-video/audio/final-mix.wav");
-  } else {
-    console.log("Reusing existing Gemini voiceover + music mix (promo-video/audio/final-mix.wav)");
+  // 1. Generate demonstrative Gemini TTS voiceover & dynamically match total video duration!
+  let voiceSamples = new Float32Array(0);
+  try {
+    voiceSamples = await generateGeminiVoiceoverPcm();
+    writeWav(path.join(AUDIO_DIR, "voiceover.wav"), voiceSamples, SAMPLE_RATE);
+  } catch (err) {
+    console.warn("Warning: Gemini TTS unavailable, rendering with music only:", err.message);
   }
 
-  // 2. Launch headless Chrome & pipe 1080x1920 frames straight into ffmpeg
+  const voiceSec = voiceSamples.length > 0 ? voiceSamples.length / SAMPLE_RATE : 29;
+  const totalSeconds = Math.ceil(INTRO_MUSIC_SEC + voiceSec + OUTRO_MUSIC_SEC);
+  console.log(
+    `Timeline duration synced to audio: ${totalSeconds}s (intro ${INTRO_MUSIC_SEC}s + voice ${voiceSec.toFixed(1)}s + outro ${OUTRO_MUSIC_SEC}s)`
+  );
+
+  const musicSamples = synthesizeBackgroundMusic(totalSeconds, SAMPLE_RATE);
+  const mixedSamples = mixWithSmartDucking(
+    musicSamples,
+    voiceSamples,
+    INTRO_MUSIC_SEC,
+    SAMPLE_RATE
+  );
+  const mixWavPath = path.join(AUDIO_DIR, "final-mix.wav");
+  writeWav(mixWavPath, mixedSamples, SAMPLE_RATE);
+  console.log("Mixed audio track saved to promo-video/audio/final-mix.wav");
+
+  // 2. Render 1080x1920 3D WebGL frames deterministically
   const browserPath = findBrowserExecutable();
   console.log(`Launching Chrome (${browserPath}) at ${WIDTH}x${HEIGHT} @ ${FPS}fps...`);
 
@@ -320,7 +303,6 @@ async function renderVideo() {
       "--disable-setuid-sandbox",
       "--enable-webgl",
       "--ignore-gpu-blocklist",
-      "--allow-file-access-from-files",
     ],
   });
 
@@ -333,7 +315,7 @@ async function renderVideo() {
     timeout: 15000,
   });
 
-  const totalFrames = TOTAL_SECONDS * FPS;
+  const totalFrames = totalSeconds * FPS;
   const ffmpeg = spawn(
     ffmpegPath,
     [
@@ -355,7 +337,7 @@ async function renderVideo() {
       "-profile:v",
       "main",
       "-crf",
-      "19",
+      "18",
       "-preset",
       "medium",
       "-c:a",
@@ -382,16 +364,14 @@ async function renderVideo() {
     });
   });
 
-  console.log(`Rendering ${totalFrames} 3D WebGL frames (${TOTAL_SECONDS}s)...`);
+  console.log(`Rendering ${totalFrames} 3D WebGL frames (${totalSeconds}s)...`);
   for (let frame = 0; frame < totalFrames; frame++) {
-    const t = frame / FPS;
-    await page.evaluate((time) => {
-      if (typeof window.__RENDER_FRAME__ === "function") {
-        window.__RENDER_FRAME__(time);
-      } else {
-        window.__VERISCAN_TL__.seek(time, false);
-      }
-    }, t);
+    const progress = frame / totalFrames;
+    const timelineTime = progress * BASE_TIMELINE_DURATION;
+
+    await page.evaluate((t) => {
+      window.__RENDER_FRAME__(t);
+    }, timelineTime);
 
     const jpgBuffer = await page.screenshot({
       type: "jpeg",
@@ -416,8 +396,8 @@ async function renderVideo() {
 
   const stats = fs.statSync(OUTPUT_MP4);
   const sizeMb = (stats.size / (1024 * 1024)).toFixed(2);
-  console.log(`\nSUCCESS! WhatsApp Status video rendered:`);
-  console.log(`  ${OUTPUT_MP4} (${sizeMb} MB, 1080x1920, 30fps, H.264 + AAC)`);
+  console.log(`\nSUCCESS! Illustrative 3D WhatsApp Status film rendered:`);
+  console.log(`  ${OUTPUT_MP4} (${sizeMb} MB, ${totalSeconds}s, 1080x1920, 30fps, H.264 + AAC)`);
 }
 
 renderVideo().catch((err) => {
