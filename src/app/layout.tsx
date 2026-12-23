@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { PwaManager } from "@/components/PwaManager";
 
@@ -55,6 +57,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="canvas-backdrop min-h-full text-[#141413] font-sans selection:bg-[#ff4d00]/20">
         <PwaManager />
         {children}
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
