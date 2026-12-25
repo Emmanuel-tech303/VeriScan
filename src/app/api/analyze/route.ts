@@ -19,6 +19,8 @@ import {
 } from "@/lib/db";
 
 const DEFAULT_AI_DAILY_LIMIT = 15;
+const MAX_IMAGE_DATA_URL_LENGTH = 3_500_000; // ~2.5 MB decoded image cap
+const COMMUNITY_FLAG_PENALTY_THRESHOLD = 3;
 const memoryDailyAiCounts = new Map<string, { day: string; count: number }>();
 
 function getDailyAiLimit(): number {
@@ -249,16 +251,22 @@ function buildHeuristicReport(
     });
   }
 
-  if (communityFlagCount > 0) {
+  if (communityFlagCount >= COMMUNITY_FLAG_PENALTY_THRESHOLD) {
     score -= 25;
     checks.push({
       label: "Shopper Reports",
       status: "fail",
-      detail: `Flagged as suspicious by ${communityFlagCount} ${communityFlagCount === 1 ? "shopper" : "shoppers"} in VeriScan.`,
+      detail: `Flagged as suspicious by ${communityFlagCount} shoppers in VeriScan.`,
     });
     redFlags.push(
-      `This barcode has been flagged as suspicious by ${communityFlagCount} ${communityFlagCount === 1 ? "shopper" : "shoppers"}.`
+      `This barcode has been flagged as suspicious by ${communityFlagCount} shoppers.`
     );
+  } else if (communityFlagCount > 0) {
+    checks.push({
+      label: "Shopper Reports",
+      status: "info",
+      detail: `${communityFlagCount} ${communityFlagCount === 1 ? "shopper has" : "shoppers have"} reported a concern on this barcode. Take an extra look at the packaging.`,
+    });
   }
 
   if (body.lookup?.product?.found) {
@@ -406,7 +414,7 @@ async function runGeminiVisionAnalysis(
     "   (a) The barcode catalog matched a specific product/brand, AND the photo clearly shows a DIFFERENT brand or product.",
     "   (b) The barcode was NOT found in our catalog (or has an invalid/unmatched prefix), YET the photo clearly shows a major, well-known global brand (e.g., CeraVe, Nivea, The Ordinary, Neutrogena, L'Oreal, Dior, Chanel, Apple, Samsung, Nike) whose authentic products have registered barcodes. Flag that the product claims to be a major brand while its barcode is unrecognized or mismatched!",
     "   When barcodePhotoMismatch.detected is true: set riskLevel = 'high', score <= 25 (or <= 35 for unrecognized major-brand barcode), and clearly explain the mismatch in plain English.",
-    "2. SPELLING, TYPOS & PRINT ERRORS (DIRECTLY AFFECTS SCORE): Carefully read EVERY visible word on both photos (brand name, product title, marketing claims, directions, address, and every ingredient name). List EVERY misspelled word, broken English phrase, wrong letter, or fused word in spellingIssues (e.g., 'Mosturizing' -> 'Moisturising', 'Nivae' -> 'Nivea', 'Ingrediants' -> 'Ingredients'). Do NOT ignore even small typos on packaging, because spelling mistakes are a top counterfeit signal. Return an empty array [] only if all visible text is spelled accurately.",
+    "2. SPELLING, TYPOS & PRINT ERRORS (DIRECTLY AFFECTS SCORE): Carefully read EVERY visible word on both photos (brand name, product title, marketing claims, directions, address, and every ingredient name). List genuine misspellings, broken English, wrong letters, or fused words in spellingIssues (e.g., 'Mosturizing' -> 'Moisturising', 'Nivae' -> 'Nivea', 'Ingrediants' -> 'Ingredients'). IMPORTANT: Do NOT flag valid British vs. American English variations (e.g., Moisturising/Moisturizing, Glycerine/Glycerin, Colour/Color), valid French/German/Spanish multilingual packaging text, or standard INCI chemical names (e.g., Aqua, Parfum, Tocopherol, Ceteareth-20) as typos. Return an empty array [] if all visible text is spelled accurately.",
     "3. INGREDIENTS & DETAILS VS. ORIGINAL: Read the full ingredients list, brand spelling, NAFDAC Registration Number (if printed), and size/volume from the photos. If Original Reference Ingredients below are missing, provide the authentic manufacturer's standard INCI ingredients list for the identified product (e.g. Nivea, CeraVe, The Ordinary, Vaseline, Dove, etc.) inside ingredientComparison.referenceIngredients, then compare detectedIngredients against it. Flag misspelled ingredients, missing key actives, or mismatched sizes.",
     "4. NEW OR LOCAL PRODUCTS: Only treat an unlisted valid barcode as a calm 'new or local product' if the photo shows a genuinely small, new, or regional/local brand (NOT a major global brand).",
     "",
@@ -735,9 +743,21 @@ async function runGeminiVisionAnalysis(
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as AnalyzeRequestBody;
+
+    if (
+      (body.frontImage && body.frontImage.length > MAX_IMAGE_DATA_URL_LENGTH) ||
+      (body.backImage && body.backImage.length > MAX_IMAGE_DATA_URL_LENGTH)
+    ) {
+      return NextResponse.json(
+        { error: "Image is too large. Please upload a smaller photo." },
+        { status: 413 }
+      );
+    }
+
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     const barcode = body.barcode?.trim();
     const deviceId = body.deviceId?.trim() || "";
+    const hasValidDeviceId = deviceId.length >= 6;
     const hasPhotos = Boolean(body.frontImage || body.backImage);
     const dailyLimit = getDailyAiLimit();
 
@@ -752,23 +772,21 @@ export async function POST(request: NextRequest) {
 
     let usedToday = 0;
     let aiLimitReached = false;
-    const rateKey = deviceId || getClientFallbackKey(request);
+    const rateKey = hasValidDeviceId ? deviceId : getClientFallbackKey(request);
 
-    if (hasPhotos && apiKey) {
+    if (hasPhotos && apiKey && hasValidDeviceId) {
       let dbCount = 0;
-      if (deviceId) {
-        try {
-          dbCount = await getDailyAiScanCount(deviceId);
-        } catch {
-          // fall back to in-memory counter
-        }
+      try {
+        dbCount = await getDailyAiScanCount(deviceId);
+      } catch {
+        // fall back to in-memory counter
       }
       usedToday = Math.max(dbCount, getMemoryAiCount(rateKey));
       aiLimitReached = usedToday >= dailyLimit;
     }
 
     let report: AuthenticityReport | null = null;
-    if (apiKey && hasPhotos && !aiLimitReached) {
+    if (apiKey && hasPhotos && hasValidDeviceId && !aiLimitReached) {
       try {
         report = await runGeminiVisionAnalysis(
           body,

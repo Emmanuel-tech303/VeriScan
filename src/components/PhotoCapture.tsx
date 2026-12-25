@@ -10,7 +10,11 @@ interface PhotoCaptureProps {
   onBackChange: (dataUrl: string | null) => void;
 }
 
-async function compressImage(file: File, maxDim = 1024): Promise<string> {
+async function compressImage(
+  file: File,
+  maxDim = 1200,
+  quality = 0.84
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read file"));
@@ -28,7 +32,7 @@ async function compressImage(file: File, maxDim = 1024): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
+        resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.src = reader.result as string;
     };
@@ -41,11 +45,15 @@ function CaptureSlot({
   hint,
   value,
   onChange,
+  maxDim = 1200,
+  quality = 0.84,
 }: {
   label: string;
   hint: string;
   value: string | null;
   onChange: (dataUrl: string | null) => void;
+  maxDim?: number;
+  quality?: number;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -53,7 +61,7 @@ function CaptureSlot({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const compressed = await compressImage(file);
+      const compressed = await compressImage(file, maxDim, quality);
       onChange(compressed);
     } catch {
       // ignore invalid image
@@ -68,7 +76,6 @@ function CaptureSlot({
         ref={inputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         onChange={handleFile}
         className="hidden"
       />
@@ -126,7 +133,7 @@ export function PhotoCapture({
           Packaging Photos
         </h3>
         <span className="font-mono text-[11px] text-[#5f5d56]">
-          Rear camera / upload
+          Camera or gallery photo
         </span>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -135,12 +142,16 @@ export function PhotoCapture({
           hint="Logo, brand & print quality"
           value={frontImage}
           onChange={onFrontChange}
+          maxDim={1200}
+          quality={0.84}
         />
         <CaptureSlot
           label="Back / Batch"
           hint="Ingredients, seal & lot code"
           value={backImage}
           onChange={onBackChange}
+          maxDim={1600}
+          quality={0.88}
         />
       </div>
     </div>

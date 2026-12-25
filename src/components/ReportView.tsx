@@ -16,6 +16,8 @@ import {
   Copy,
   Check,
   Store,
+  Share2,
+  Camera,
 } from "lucide-react";
 import type { AuthenticityReport } from "@/lib/barcode";
 import { ProductImage } from "@/components/ProductImage";
@@ -24,6 +26,7 @@ interface ReportViewProps {
   report: AuthenticityReport;
   isFlagged: boolean;
   onReportFake: (reason: string) => void;
+  onAddPhotos?: () => void;
   onReset: () => void;
 }
 
@@ -40,12 +43,16 @@ export function ReportView({
   report,
   isFlagged,
   onReportFake,
+  onAddPhotos,
   onReset,
 }: ReportViewProps) {
   const [showFlagForm, setShowFlagForm] = useState(false);
   const [flagNote, setFlagNote] = useState("");
+  const [flagLocation, setFlagLocation] = useState("");
   const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState(false);
   const flagInputId = useId();
+  const flagLocationId = useId();
 
   // Always scroll smoothly to the top of the result card (not down at ingredients)
   useEffect(() => {
@@ -104,24 +111,45 @@ export function ReportView({
     }
   };
 
-  const handleCopySummary = async () => {
-    const lines = [
-      `VeriScan: ${report.verdictTitle} (${report.score}/100)`,
+  const buildShareText = () =>
+    [
+      `VeriScan Check: ${report.verdictTitle} (${report.score}/100)`,
       report.productName ? `Product: ${report.productName}` : null,
       report.barcode ? `Barcode: ${report.barcode}` : null,
       report.batchCode ? `Batch: ${report.batchCode}` : null,
       report.summary,
+      typeof window !== "undefined" ? `Check yours free: ${window.location.origin}/scan` : null,
     ]
       .filter(Boolean)
       .join("\n");
 
+  const handleCopySummary = async () => {
     try {
-      await navigator.clipboard.writeText(lines);
+      await navigator.clipboard.writeText(buildShareText());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // ignore clipboard error
     }
+  };
+
+  const handleShareResult = async () => {
+    const text = buildShareText();
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `VeriScan: ${report.verdictTitle}`,
+          text,
+        });
+        setShared(true);
+        setTimeout(() => setShared(false), 2000);
+        return;
+      } catch {
+        // user cancelled share sheet
+        return;
+      }
+    }
+    await handleCopySummary();
   };
 
   return (
@@ -233,8 +261,16 @@ export function ReportView({
           </div>
           <div className="flex items-center gap-2">
             <span className="visually-hidden" aria-live="polite">
-              {copied ? "Result copied to clipboard" : ""}
+              {copied ? "Result copied to clipboard" : shared ? "Result shared" : ""}
             </span>
+            <button
+              type="button"
+              onClick={() => void handleShareResult()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141413] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#2a2a28]"
+            >
+              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {shared ? "Shared" : "Share"}
+            </button>
             <button
               type="button"
               onClick={() => void handleCopySummary()}
@@ -246,7 +282,7 @@ export function ReportView({
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy Result
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
                 </>
               )}
             </button>
@@ -331,11 +367,31 @@ export function ReportView({
                 placeholder="e.g., Blurry logo, wrong smell, broken seal"
                 className="w-full rounded-xl border border-[#dfddd4] bg-white px-3 py-2 text-xs text-[#141413] placeholder:text-[#8c8a82] focus:border-[#141413] focus:outline-none"
               />
+              <label
+                htmlFor={flagLocationId}
+                className="block text-xs font-bold text-[#141413] pt-0.5"
+              >
+                Where did you see it? (optional)
+              </label>
+              <input
+                id={flagLocationId}
+                type="text"
+                value={flagLocation}
+                onChange={(e) => setFlagLocation(e.target.value)}
+                placeholder="e.g., Market name, store, or Instagram vendor"
+                className="w-full rounded-xl border border-[#dfddd4] bg-white px-3 py-2 text-xs text-[#141413] placeholder:text-[#8c8a82] focus:border-[#141413] focus:outline-none"
+              />
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => {
-                    onReportFake(flagNote.trim() || "Marked as suspicious");
+                    const baseReason = flagNote.trim() || "Marked as suspicious";
+                    const fullReason = flagLocation.trim()
+                      ? `${baseReason} (Seen at: ${flagLocation.trim()})`
+                      : baseReason;
+                    onReportFake(fullReason);
+                    setFlagNote("");
+                    setFlagLocation("");
                     setShowFlagForm(false);
                   }}
                   className="flex-1 rounded-xl bg-[#dc2626] py-2 text-xs font-bold text-white"
@@ -365,6 +421,36 @@ export function ReportView({
           </motion.button>
         </div>
       </div>
+
+      {/* BARCODE-ONLY PHOTO NUDGE */}
+      {report.engine === "heuristic" &&
+        report.barcode &&
+        report.riskLevel !== "high" &&
+        onAddPhotos && (
+          <div className="liquid-glass flex flex-col gap-3 rounded-[1.75rem] p-5 sm:flex-row sm:items-center sm:justify-between lg:col-span-12">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fff4ee] text-[#ff4d00] border border-[#ffd8c7]">
+                <Camera className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#141413]">
+                  Want a deeper packaging & spelling check?
+                </h3>
+                <p className="mt-0.5 text-xs text-[#5f5d56] leading-relaxed">
+                  Barcodes can be copied onto fake bottles. Add front and back photos so VeriScan can check for label typos and compare the printed ingredients.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onAddPhotos}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#141413] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#2a2a28]"
+            >
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              Add Photos
+            </button>
+          </div>
+        )}
 
       {/* BARCODE VS. PHOTO MISMATCH ALERT (when claiming to be what it's not) */}
       {report.barcodePhotoMismatch?.detected && (

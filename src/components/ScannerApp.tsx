@@ -65,8 +65,30 @@ export function ScannerApp() {
   const [backImage, setBackImage] = useState<string | null>(null);
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzeStepIndex, setAnalyzeStepIndex] = useState(0);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [report, setReport] = useState<AuthenticityReport | null>(null);
+
+  const analyzeSteps =
+    frontImage || backImage
+      ? [
+          "Reading packaging text & spelling...",
+          "Checking ingredients online...",
+          "Comparing brand & barcode details...",
+          "Calculating authenticity score...",
+        ]
+      : ["Checking barcode & product catalog...", "Calculating authenticity score..."];
+
+  useEffect(() => {
+    if (!isAnalyzing) {
+      setAnalyzeStepIndex(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAnalyzeStepIndex((prev) => (prev + 1) % analyzeSteps.length);
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [isAnalyzing, analyzeSteps.length]);
 
   const [history, setHistory] = useState<AuthenticityReport[]>([]);
   const [flagged, setFlagged] = useState<FlaggedBatch[]>([]);
@@ -200,6 +222,11 @@ export function ScannerApp() {
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const handleAddPhotosToCurrent = () => {
+    setReport(null);
+    setAnalysisError(null);
   };
 
   const handleReset = () => {
@@ -358,6 +385,7 @@ export function ScannerApp() {
                   report={report}
                   isFlagged={isReportFlagged}
                   onReportFake={handleReportFake}
+                  onAddPhotos={handleAddPhotosToCurrent}
                   onReset={handleReset}
                 />
               ) : (
@@ -501,7 +529,7 @@ export function ScannerApp() {
                       {isAnalyzing ? (
                         <>
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          Checking Product...
+                          {analyzeSteps[analyzeStepIndex] ?? "Checking Product..."}
                         </>
                       ) : (
                         <>
