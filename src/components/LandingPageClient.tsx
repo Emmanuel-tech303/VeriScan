@@ -16,6 +16,7 @@ import {
   BookmarkCheck,
 } from "lucide-react";
 import { VeriScanLogo } from "@/components/VeriScanLogo";
+import { InstallAppButton } from "@/components/InstallAppButton";
 
 const VERIFICATION_SOURCES = [
   "GS1 Brand Registry",
@@ -196,13 +197,16 @@ export function LandingPageClient() {
             </a>
           </nav>
 
-          <Link
-            href="/scan"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#ff4d00] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#e04300] active:scale-95 sm:px-5 sm:text-sm"
-          >
-            <ScanBarcode className="h-4 w-4" />
-            Open Scanner
-          </Link>
+          <div className="flex items-center gap-2">
+            <InstallAppButton compactOnMobile />
+            <Link
+              href="/scan"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#ff4d00] px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-[#e04300] active:scale-95 sm:px-5 sm:text-sm"
+            >
+              <ScanBarcode className="h-4 w-4" />
+              Open Scanner
+            </Link>
+          </div>
         </div>
       </header>
 

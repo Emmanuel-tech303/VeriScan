@@ -424,6 +424,53 @@ export function ReportView({
         </div>
       )}
 
+      {/* SPELLING & LABEL TYPOS SPOTTED */}
+      {report.spellingIssues && report.spellingIssues.length > 0 && (
+        <div className="rounded-[2rem] border border-[#fecaca] bg-[#fef2f2] p-6 lg:col-span-12 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#dc2626] text-white">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-[#991b1b]">
+                  Spelling Mistakes Spotted on Packaging
+                </h3>
+                <p className="mt-0.5 text-xs text-[#7f1d1d]">
+                  Typos on labels or ingredients are a strong fake signal and have lowered the score above.
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full bg-[#fee2e2] border border-[#fecaca] px-3 py-1 text-[11px] font-bold text-[#b91c1c]">
+              {report.spellingIssues.length}{" "}
+              {report.spellingIssues.length === 1 ? "typo" : "typos"} found
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {report.spellingIssues.map((issue, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl border border-[#fecaca] bg-white p-3.5 space-y-1.5"
+              >
+                <span className="inline-block rounded-full bg-[#f4f3ee] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#5f5d56]">
+                  {issue.location}
+                </span>
+                <p className="text-xs text-[#141413]">
+                  <span className="font-bold text-[#dc2626] line-through">
+                    {issue.found}
+                  </span>{" "}
+                  →{" "}
+                  <span className="font-bold text-[#15803d]">
+                    {issue.expected}
+                  </span>
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* INGREDIENTS & PRODUCT DETAILS VS ORIGINAL (APPLE LIQUID GLASS PILLS) */}
       {report.ingredientComparison && (
         <div className="liquid-glass rounded-[2.25rem] p-6 sm:p-7 lg:col-span-12 space-y-5">

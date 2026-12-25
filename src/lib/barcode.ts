@@ -70,6 +70,12 @@ export interface BarcodePhotoMismatch {
   message: string;
 }
 
+export interface SpellingIssue {
+  found: string;
+  expected: string;
+  location: string;
+}
+
 export interface AuthenticityReport {
   id: string;
   createdAt: string;
@@ -84,6 +90,7 @@ export interface AuthenticityReport {
   verificationLinks: VerificationLink[];
   ingredientComparison?: IngredientComparison;
   barcodePhotoMismatch?: BarcodePhotoMismatch;
+  spellingIssues?: SpellingIssue[];
   isUnlistedLocalOrNew?: boolean;
   barcode?: string;
   batchCode?: string;

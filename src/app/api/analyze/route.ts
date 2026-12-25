@@ -6,10 +6,12 @@ import {
   type BarcodePhotoMismatch,
   type IngredientComparison,
   type ProductCategory,
+  type SpellingIssue,
   type VerificationCheck,
   type VerificationLink,
 } from "@/lib/barcode";
 import { decodeBatchCode, isNafdacNumber } from "@/lib/batch";
+import { searchOnlineIngredients } from "@/lib/online-ingredients";
 import {
   getCommunityFlagCount,
   getDailyAiScanCount,
@@ -404,8 +406,9 @@ async function runGeminiVisionAnalysis(
     "   (a) The barcode catalog matched a specific product/brand, AND the photo clearly shows a DIFFERENT brand or product.",
     "   (b) The barcode was NOT found in our catalog (or has an invalid/unmatched prefix), YET the photo clearly shows a major, well-known global brand (e.g., CeraVe, Nivea, The Ordinary, Neutrogena, L'Oreal, Dior, Chanel, Apple, Samsung, Nike) whose authentic products have registered barcodes. Flag that the product claims to be a major brand while its barcode is unrecognized or mismatched!",
     "   When barcodePhotoMismatch.detected is true: set riskLevel = 'high', score <= 25 (or <= 35 for unrecognized major-brand barcode), and clearly explain the mismatch in plain English.",
-    "2. INGREDIENTS & DETAILS VS. ORIGINAL: Read the ingredients list, brand spelling, NAFDAC Registration Number (if printed on the packaging), and size/volume from the photos and compare them against the Original Reference Ingredients/Details below. Flag typos, missing key ingredients, or mismatched sizes.",
-    "3. NEW OR LOCAL PRODUCTS: Only treat an unlisted valid barcode as a calm 'new or local product' if the photo shows a genuinely small, new, or regional/local brand (NOT a major global brand).",
+    "2. SPELLING, TYPOS & PRINT ERRORS (DIRECTLY AFFECTS SCORE): Carefully read EVERY visible word on both photos (brand name, product title, marketing claims, directions, address, and every ingredient name). List EVERY misspelled word, broken English phrase, wrong letter, or fused word in spellingIssues (e.g., 'Mosturizing' -> 'Moisturising', 'Nivae' -> 'Nivea', 'Ingrediants' -> 'Ingredients'). Do NOT ignore even small typos on packaging, because spelling mistakes are a top counterfeit signal. Return an empty array [] only if all visible text is spelled accurately.",
+    "3. INGREDIENTS & DETAILS VS. ORIGINAL: Read the full ingredients list, brand spelling, NAFDAC Registration Number (if printed), and size/volume from the photos. If Original Reference Ingredients below are missing, provide the authentic manufacturer's standard INCI ingredients list for the identified product (e.g. Nivea, CeraVe, The Ordinary, Vaseline, Dove, etc.) inside ingredientComparison.referenceIngredients, then compare detectedIngredients against it. Flag misspelled ingredients, missing key actives, or mismatched sizes.",
+    "4. NEW OR LOCAL PRODUCTS: Only treat an unlisted valid barcode as a calm 'new or local product' if the photo shows a genuinely small, new, or regional/local brand (NOT a major global brand).",
     "",
     `Product Category: ${body.category ?? "general"}`,
     `Scanned Barcode: ${barcode || "None"}`,
@@ -448,10 +451,18 @@ async function runGeminiVisionAnalysis(
         },
       ],
       redFlags: ["plain-English red flags if any, else empty array"],
+      spellingIssues: [
+        {
+          found: "exact misspelled word or phrase seen on the photo",
+          expected: "correct spelling",
+          location: "Front label | Back label | Ingredients | Brand name",
+        },
+      ],
       nextSteps: ["2-3 friendly tips for the shopper"],
       ingredientComparison: {
         status: "match | partial | mismatch | reference_only | unavailable",
         summary: "1-sentence summary comparing the photo's ingredients & details to the original",
+        referenceIngredients: "official authentic ingredients list for this product (comma-separated) if known or provided",
         detectedIngredients: "ingredients text read from the photo (or empty string if not visible)",
         mismatches: ["specific ingredient typos, missing actives, or wrong details found"],
         detailChecks: ["e.g., Brand spelling matches, Net weight 236ml matches"],
@@ -560,31 +571,136 @@ async function runGeminiVisionAnalysis(
     score = Math.min(score, 25);
   }
 
-  const ic = parsed.ingredientComparison;
-  const ingredientComparison: IngredientComparison | undefined = ic
-    ? {
-        status: [
-          "match",
-          "partial",
-          "mismatch",
-          "reference_only",
-          "unavailable",
-        ].includes(ic.status)
-          ? ic.status
-          : "unavailable",
-        summary: String(ic.summary || ""),
-        referenceIngredients: originalProduct?.ingredients || undefined,
-        detectedIngredients: ic.detectedIngredients
-          ? String(ic.detectedIngredients)
-          : undefined,
-        mismatches: Array.isArray(ic.mismatches)
-          ? ic.mismatches.map(String).slice(0, 8)
-          : [],
-        detailChecks: Array.isArray(ic.detailChecks)
-          ? ic.detailChecks.map(String).slice(0, 8)
-          : [],
+  const checks: VerificationCheck[] = Array.isArray(parsed.checks)
+    ? parsed.checks.slice(0, 6)
+    : [];
+
+  const spellingIssues: SpellingIssue[] = Array.isArray(parsed.spellingIssues)
+    ? parsed.spellingIssues
+        .filter(
+          (item: unknown): item is Record<string, unknown> =>
+            Boolean(item && typeof item === "object")
+        )
+        .map((item: Record<string, unknown>) => ({
+          found: String(item.found || "").trim(),
+          expected: String(item.expected || "").trim(),
+          location: String(item.location || "Packaging").trim(),
+        }))
+        .filter((item: SpellingIssue) => item.found.length > 0 && item.expected.length > 0)
+        .slice(0, 10)
+    : [];
+
+  // Deterministically apply spelling mistake penalty to the percentage score
+  if (spellingIssues.length > 0) {
+    const spellingPenalty = Math.min(45, spellingIssues.length * 12);
+    score = Math.max(8, score - spellingPenalty);
+    if (spellingIssues.length >= 3) {
+      score = Math.min(score, 38);
+      riskLevel = "high";
+      if (!barcodePhotoMismatch?.detected) {
+        verdictTitle = "Multiple Label Typos Found";
       }
-    : buildReferenceIngredientComparison(body.lookup);
+    } else {
+      score = Math.min(score, 58);
+      if (riskLevel === "low") {
+        riskLevel = "medium";
+        verdictTitle = "Label Spelling Issues Found";
+      }
+    }
+
+    const preview = spellingIssues
+      .slice(0, 3)
+      .map((s) => `"${s.found}" instead of "${s.expected}"`)
+      .join(", ");
+    const spellingMsg = `Found ${spellingIssues.length} misspelled ${spellingIssues.length === 1 ? "word" : "words"} on the packaging (-${spellingPenalty}% score): ${preview}.`;
+
+    if (!redFlags.some((f) => f.toLowerCase().includes("misspelled") || f.toLowerCase().includes("typo"))) {
+      redFlags.unshift(spellingMsg);
+    }
+
+    checks.unshift({
+      label: "Spelling & Label Text",
+      status: spellingIssues.length >= 2 ? "fail" : "warn",
+      detail: spellingMsg,
+    });
+  } else if (body.frontImage || body.backImage) {
+    if (!checks.some((c) => c.label.toLowerCase().includes("spelling"))) {
+      checks.push({
+        label: "Spelling & Label Text",
+        status: "pass",
+        detail: "No spelling mistakes or print typos spotted on the visible label.",
+      });
+    }
+  }
+
+  const resolvedProductName = parsed.productName || originalProduct?.name;
+  const resolvedBrand = parsed.brand || originalProduct?.brand;
+
+  const ic = parsed.ingredientComparison;
+  let referenceIngredients: string | undefined =
+    originalProduct?.ingredients ||
+    (ic?.referenceIngredients && String(ic.referenceIngredients).trim().length > 15
+      ? String(ic.referenceIngredients).trim()
+      : undefined);
+
+  // If still missing reference ingredients (e.g. Nivea barcode without catalog ingredients),
+  // search Open Beauty / Food Facts online using the brand + product name from the photo!
+  if (!referenceIngredients && (resolvedBrand || resolvedProductName)) {
+    const onlineMatch = await searchOnlineIngredients(
+      resolvedBrand,
+      resolvedProductName
+    );
+    if (onlineMatch) {
+      referenceIngredients = onlineMatch;
+    }
+  }
+
+  const ingredientMismatches: string[] = Array.isArray(ic?.mismatches)
+    ? ic.mismatches.map(String).filter((s: string) => s.trim().length > 0).slice(0, 8)
+    : [];
+
+  if (ingredientMismatches.length > 0 || ic?.status === "mismatch") {
+    const mismatchCount = Math.max(1, ingredientMismatches.length);
+    const ingredientPenalty = Math.min(30, mismatchCount * 10);
+    score = Math.max(8, score - ingredientPenalty);
+    if (ic?.status === "mismatch") {
+      score = Math.min(score, 52);
+      if (riskLevel === "low") riskLevel = "medium";
+    }
+  }
+
+  const ingredientComparison: IngredientComparison | undefined =
+    ic || referenceIngredients
+      ? {
+          status:
+            ic &&
+            [
+              "match",
+              "partial",
+              "mismatch",
+              "reference_only",
+              "unavailable",
+            ].includes(ic.status)
+              ? ic.status
+              : referenceIngredients
+                ? "reference_only"
+                : "unavailable",
+          summary: String(
+            ic?.summary ||
+              (referenceIngredients
+                ? "Compare the reference ingredients list below against the back of your product."
+                : "")
+          ),
+          referenceIngredients,
+          detectedIngredients: ic?.detectedIngredients
+            ? String(ic.detectedIngredients)
+            : undefined,
+          mismatches: ingredientMismatches,
+          detailChecks: Array.isArray(ic?.detailChecks)
+            ? ic.detailChecks.map(String).slice(0, 8)
+            : [],
+        }
+      : buildReferenceIngredientComparison(body.lookup);
 
   return {
     id: crypto.randomUUID(),
@@ -594,7 +710,7 @@ async function runGeminiVisionAnalysis(
     score,
     verdictTitle,
     summary,
-    checks: Array.isArray(parsed.checks) ? parsed.checks.slice(0, 6) : [],
+    checks: checks.slice(0, 7),
     redFlags,
     nextSteps: Array.isArray(parsed.nextSteps)
       ? parsed.nextSteps.slice(0, 4)
@@ -602,14 +718,15 @@ async function runGeminiVisionAnalysis(
     verificationLinks,
     ingredientComparison,
     barcodePhotoMismatch,
+    spellingIssues: spellingIssues.length > 0 ? spellingIssues : undefined,
     isUnlistedLocalOrNew: barcodePhotoMismatch?.detected
       ? false
       : isUnlistedLocalOrNew,
     barcode: barcode || undefined,
     batchCode: body.batchCode?.trim() || undefined,
     category: body.category ?? "general",
-    productName: parsed.productName || originalProduct?.name,
-    brand: parsed.brand || originalProduct?.brand,
+    productName: resolvedProductName,
+    brand: resolvedBrand,
     quantity: originalProduct?.quantity,
     productImageUrl: originalProduct?.imageUrl,
   };

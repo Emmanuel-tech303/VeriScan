@@ -18,6 +18,7 @@ import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { PhotoCapture } from "@/components/PhotoCapture";
 import { ReportView } from "@/components/ReportView";
 import { VeriScanLogo } from "@/components/VeriScanLogo";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import {
   PRODUCT_CATEGORIES,
   type AuthenticityReport,
@@ -324,12 +325,16 @@ export function ScannerApp() {
             })}
           </div>
 
-          <Link
-            href="/"
-            className="bento-pill inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-[#141413] transition hover:bg-white"
-          >
-            <Home className="h-3.5 w-3.5" /> Home
-          </Link>
+          <div className="flex items-center gap-2">
+            <InstallAppButton compactOnMobile />
+            <Link
+              href="/"
+              className="bento-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-[#141413] transition hover:bg-white sm:px-3.5"
+            >
+              <Home className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Home</span>
+            </Link>
+          </div>
         </div>
       </header>
 

@@ -7,6 +7,7 @@ import {
 } from "@/lib/barcode";
 import { getCommunityFlagCount, getVerifiedProductFromDb } from "@/lib/db";
 import { lookupVerifiedCatalog } from "@/lib/catalog";
+import { searchOnlineIngredients } from "@/lib/online-ingredients";
 
 async function fetchOpenFacts(
   baseUrl: string,
@@ -117,18 +118,27 @@ export async function GET(request: NextRequest) {
     const curated = dbProduct ?? lookupVerifiedCatalog(validation.normalized);
 
     const liveOpenFacts = beauty || food || general;
+    const liveIngredients =
+      beauty?.ingredients || food?.ingredients || general?.ingredients;
+    const liveImage =
+      beauty?.imageUrl || food?.imageUrl || general?.imageUrl;
 
     if (curated) {
       product = {
         ...curated,
-        imageUrl: liveOpenFacts?.imageUrl || curated.imageUrl,
+        imageUrl: liveImage || curated.imageUrl,
+        ingredients: curated.ingredients || liveIngredients,
       };
       if (!product.imageUrl) {
         const upc = await fetchUpcItemDb(validation.normalized);
         if (upc?.imageUrl) product.imageUrl = upc.imageUrl;
       }
     } else if (liveOpenFacts) {
-      product = liveOpenFacts;
+      product = {
+        ...liveOpenFacts,
+        imageUrl: liveImage || liveOpenFacts.imageUrl,
+        ingredients: liveIngredients || liveOpenFacts.ingredients,
+      };
       if (!product.imageUrl) {
         const upc = await fetchUpcItemDb(validation.normalized);
         if (upc?.imageUrl) product.imageUrl = upc.imageUrl;
@@ -136,6 +146,18 @@ export async function GET(request: NextRequest) {
     } else {
       const upc = await fetchUpcItemDb(validation.normalized);
       if (upc) product = upc;
+    }
+
+    // If product was found (e.g. Nivea via UPCitemdb or Open Beauty Facts) without ingredients,
+    // search Open Beauty / Food Facts online by brand + product name to pull the reference list.
+    if (product.found && !product.ingredients && (product.name || product.brand)) {
+      const onlineIngredients = await searchOnlineIngredients(
+        product.brand,
+        product.name
+      );
+      if (onlineIngredients) {
+        product.ingredients = onlineIngredients;
+      }
     }
   }
 
